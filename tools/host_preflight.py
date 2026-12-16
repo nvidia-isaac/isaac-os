@@ -240,6 +240,7 @@ def kernel_config_flags(config: str) -> dict[str, str | None]:
         'CONFIG_EFI_DISABLE_RUNTIME',
         'CONFIG_NO_HZ_FULL',
         'CONFIG_RCU_NOCB_CPU',
+        'CONFIG_XDP_SOCKETS',
     ):
         value = None
         if f'{name}=y' in lines:

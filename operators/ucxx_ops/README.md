@@ -14,7 +14,7 @@ The UCX boundary is separate from the graph schema identity:
 | `isaac.Image` | `holoscan::schema::ImageT` |
 | `isaac.Time` | `holoscan::schema::TimeT` |
 
-`messages/` generates only FlatBuffers wire tables/builders. Joint and IMU
+`modules/robotics/schemas/wire/` generates only FlatBuffers wire tables/builders. Joint and IMU
 wire envelopes import the SDK's `tensor.fbs`; Image and Time reuse SDK tables
 directly. There is no Isaac tensor schema, generated-header patch, pack
 forwarder, or generated graph descriptor for the wire envelopes.

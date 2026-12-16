@@ -16,22 +16,28 @@ import { Image as HoloscanSchemaImage } from "./generated/holoscan-schema/holosc
 import { ImageEncoding } from "./generated/holoscan-schema/holoscan/schema/image-encoding";
 
 describe("activateConverters", () => {
-  it("registers the tensor-frame converter for the current MCAP schema", () => {
+  it("registers only the supported native panel conversions", () => {
     const registrations: Array<{ fromSchemaName: string; toSchemaName: string }> = [];
     const extensionContext = {
       registerMessageConverter(registration: { fromSchemaName: string; toSchemaName: string }) {
-        registrations.push(registration);
+        registrations.push({
+          fromSchemaName: registration.fromSchemaName,
+          toSchemaName: registration.toSchemaName,
+        });
       },
     } as unknown as Parameters<typeof activateConverters>[0];
 
     activateConverters(extensionContext);
 
-    expect(registrations).toContainEqual(
-      expect.objectContaining({
-        fromSchemaName: "isaac.mcap_logger.TensorFrame",
-        toSchemaName: "foxglove.RawImage",
-      }),
-    );
+    expect(registrations).toEqual([
+      { fromSchemaName: "isaac.PoseCpu", toSchemaName: "foxglove.PoseInFrame" },
+      { fromSchemaName: "isaac.TwistCpu", toSchemaName: "foxglove.SceneUpdate" },
+      { fromSchemaName: "isaac.TransformCpu", toSchemaName: "foxglove.FrameTransform" },
+      { fromSchemaName: "isaac.CameraInfoCpu", toSchemaName: "foxglove.CameraCalibration" },
+      { fromSchemaName: "isaac.mcap_logger.TensorFrame", toSchemaName: "foxglove.RawImage" },
+    ]);
+    // CompressedVideo already has a Foxglove schema. It must not use our raw image converter.
+    // The old isaac.hsdk5 schema name is not a supported alias for current recordings.
   });
 });
 
@@ -258,6 +264,79 @@ function buildImageMetadataBytes(options: {
 }
 
 describe("convertTensorFrameImageToFoxgloveRawImage", () => {
+  it.each([
+    [ImageEncoding.RGB8, "rgb8", 3],
+    [ImageEncoding.RGBA8, "rgba8", 4],
+    [ImageEncoding.BGR8, "bgr8", 3],
+    [ImageEncoding.BGRA8, "bgra8", 4],
+    [ImageEncoding.MONO8, "mono8", 1],
+    [ImageEncoding.MONO16, "mono16", 2],
+  ] as const)(
+    "preserves packed %s image bytes and row stride",
+    (encoding, format, bytesPerPixel) => {
+      const metadata = buildImageMetadataBytes({
+        height: 2,
+        width: 3,
+        encoding,
+        captureTimestampNs: BigInt(3_000_000_007),
+      });
+      const pixels = Uint8Array.from({ length: 2 * 3 * bytesPerPixel }, (_, index) => index);
+
+      const result = convertTensorFrameImageToFoxgloveRawImage({
+        metadata_schema_name: "holoscan.schema.Image",
+        metadata,
+        tensors: [{ data: pixels }],
+      });
+
+      expect(result).toEqual({
+        timestamp: { sec: 3, nsec: 7 },
+        frame_id: "",
+        width: 3,
+        height: 2,
+        encoding: format,
+        step: 3 * bytesPerPixel,
+        data: pixels,
+      });
+    },
+  );
+
+  it("does not interpret an unsupported image encoding as packed RGB", () => {
+    const metadata = buildImageMetadataBytes({
+      height: 2,
+      width: 4,
+      encoding: ImageEncoding.NV12,
+    });
+    expect(
+      convertTensorFrameImageToFoxgloveRawImage({
+        metadata_schema_name: "holoscan.schema.Image",
+        metadata,
+        tensors: [{ data: new Uint8Array(12) }],
+      }),
+    ).toBeUndefined();
+  });
+
+  it("rejects padded rows instead of showing them with a packed row stride", () => {
+    const metadata = buildImageMetadataBytes({ height: 2, width: 3, encoding: ImageEncoding.RGB8 });
+    expect(
+      convertTensorFrameImageToFoxgloveRawImage({
+        metadata_schema_name: "holoscan.schema.Image",
+        metadata,
+        tensors: [{ data: new Uint8Array(24) }], // Two 9-byte rows with 3 bytes of padding each.
+      }),
+    ).toBeUndefined();
+  });
+
+  it("does not render arbitrary tensor metadata even when its binary schema is present", () => {
+    expect(
+      convertTensorFrameImageToFoxgloveRawImage({
+        metadata_schema_name: "example.PointCloud",
+        metadata: new Uint8Array([1, 2, 3]),
+        metadata_binary_schema: new Uint8Array([4, 5, 6]),
+        tensors: [{ data: new Uint8Array(12) }],
+      }),
+    ).toBeUndefined();
+  });
+
   it("decodes nested Image metadata and pairs it with tensors[0].data for RGB8", () => {
     const metadata = buildImageMetadataBytes({
       height: 2,

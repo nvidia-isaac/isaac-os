@@ -15,7 +15,7 @@ target_link_libraries(so101_reach_sim
     holoscan::config_io
     holoscan::core
     holoscan::params
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
     isaac::common::so101_cpu_messages
     isaac::common::so101_driver
     isaac::operators::so101
@@ -37,7 +37,7 @@ if(ISAAC_BUILD_TESTS)
     PRIVATE
       GTest::gtest_main
       holoscan::core
-      isaac::common::joint_cpu_messages
+      holoscan::robotics::schemas::joint
       isaac::common::so101_cpu_messages
       isaac::common::so101_driver
   )

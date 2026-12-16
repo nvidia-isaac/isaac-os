@@ -23,8 +23,8 @@ When modifying `**/CMakeLists.txt`, `**/*.cmake`, or `cmake/**`, follow `.agents
 
 ### C++ Style
 
-When modifying `**/*.cc`, `**/*.cpp`, `**/*.cuh`, `**/*.cu`, `**/*.cxx`, `**/*.h`, or
-`**/*.hpp`, follow `.agents/rules/cpp-style.md`.
+When modifying or reviewing `**/*.cc`, `**/*.cpp`, `**/*.cuh`, `**/*.cu`, `**/*.cxx`,
+`**/*.h`, or `**/*.hpp`, follow `.agents/rules/cpp-style.md`.
 
 ### Docker
 
@@ -44,6 +44,14 @@ sync. Follow [Edit documentation](docs/README.md#edit-documentation).
 
 Use American English spelling in documentation, comments, and log messages, for
 example "meter", "color", "behavior", and "optimize".
+
+Use the exact spelling and capitalization in this table for names in documentation,
+metadata, comments, and user-facing messages. Use the full name instead of an abbreviation.
+Preserve code identifiers, paths, URLs, and upstream artifact names.
+
+| Term | Required spelling |
+| --- | --- |
+| Agile Robots humanoid | Agile ONE SN |
 
 ### Prose
 

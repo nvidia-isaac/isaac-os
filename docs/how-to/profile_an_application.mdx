@@ -10,21 +10,24 @@ Capture a profile of your application and analyze its end-to-end latency and
 message rates.
 </Note>
 
+<llms-only>
+Before doing this task, read [For agents](/isaac-os/for-agents).
+Find the application or existing profiling captures in the conversation and the user's
+project. Reuse existing captures if they are sufficient. Follow the [profiling
+skill](../../skills/data-flow-profiling/SKILL.md).
+</llms-only>
+
 <llms-ignore>
 <Prompt title="✨ Agent prompt: Profile an application" hidePrompt actions={["cursor"]}>
-Find the application, or existing profiling captures, in our conversation and
-project. Ask me for missing details.
-Follow the [profiling guide](/isaac-os/how-to/profile-an-application) and the
-[profiling skill](../../skills/data-flow-profiling/SKILL.md) to measure end-to-end
-latency and message rates. Use existing captures if they are sufficient. Report
-the measurement settings and the output files.
+Read [For agents](/isaac-os/for-agents) then follow the
+[profiling guide](/isaac-os/how-to/profile-an-application).
 </Prompt>
 </llms-ignore>
 
 Isaac OS applications can be profiled with
 [NVIDIA Nsight Systems](https://developer.nvidia.com/nsight-systems).
 
-The Holoscan SDK 5.0 [Nsight profiling annotations](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/performance/nsight-profiling)
+The Holoscan SDK 5.1 [Nsight profiling annotations](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/performance/nsight-profiling)
 use [NVTX](https://github.com/NVIDIA/NVTX) to trace operator execution (`compute`) and message
 transfers (`emit` and `receive`). These annotations enable end-to-end tracing of
 data flows through an application’s processing graph without any code changes.

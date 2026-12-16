@@ -8,11 +8,11 @@
     ],
     "changelog": {},
     "default_mode": "run",
-    "description": "Minimal reference application for common/ros2_bridge: a clock-driven op emits a circular-motion isaac.PoseCpu, to_ros2 publishes it as a geometry_msgs/PoseStamped on /ros2_bridge_reference/pose_out, an external ROS2 node relays it to /ros2_bridge_reference/pose_in, from_ros2 subscribes that topic back into the graph, and a logging op prints what came back -- a full Holoscan-ROS2-Holoscan round trip in one process. When ros2_bridge has the CUDA buffer backend and a CUDA device is present, a 640x480 sensor_msgs/Image also round-trips through ROS2 as a CUDA buffer, with the frame in GPU memory from the generator through ROS and back into the graph (the check operator copies it to the host only to verify the pixels).",
+    "description": "Minimal reference application for the Holoscan Robotics ROS 2 bridge: a clock-driven op emits a circular-motion ros2.geometry_msgs.PoseStamped (a mirror generated from the ROS 2 message), to_ros2 publishes it as a geometry_msgs/PoseStamped on /ros2_bridge_reference/pose_out, an external ROS2 node relays it to /ros2_bridge_reference/pose_in, from_ros2 subscribes that topic back into the graph, and a logging op prints what came back -- a full Holoscan-ROS2-Holoscan round trip in one process. When ros2_bridge has the CUDA buffer backend and a CUDA device is present, a 640x480 sensor_msgs/Image also round-trips through ROS2 as a CUDA buffer, with the frame in GPU memory from the generator through ROS and back into the graph (the check operator copies it to the host only to verify the pixels). The app also serves two ROS2 services, /ros2_bridge_reference/ping (answered in plain C++) and /ros2_bridge_reference/capture_pose (answered by the graph), and calls each once from an external ROS2 node, failing if either does not succeed.",
     "holoscan_sdk": {
-      "minimum_required_version": "5.0.0",
+      "minimum_required_version": "5.1.0",
       "tested_versions": [
-        "5.0.0"
+        "5.1.0"
       ]
     },
     "language": "C++",

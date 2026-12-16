@@ -13,12 +13,16 @@ restore it, follow [Optimize your host](/isaac-os/how-to/optimize-your-host).
 
 ## AGX Thor reference configuration
 
-[`tools/host_preflight.py`](../../tools/host_preflight.py) checks a host against these settings.
-Apply them in the order listed; some changes require a reboot.
+[`tools/host_preflight.py`](../../tools/host_preflight.py) checks the runtime settings below.
+Isaac OS supports AGX Thor with JetPack 7.2.2 / Jetson Linux R39.2.2.
+The preflight does not check the installed BSP version. Compare the installed BSP
+version manually with Jetson Linux R39.2.2 before using this reference configuration.
+Apply the settings in the order listed; some changes require a reboot.
+Record the installed BSP and running kernel as described in [Before tuning](/isaac-os/how-to/optimize-your-host#before-tuning).
 
 | Setting | Reference value | Setup |
 | --- | --- | --- |
-| Kernel | PREEMPT_RT for JetPack 7.2.1; `/sys/kernel/realtime` reports `1` | [Use a real-time kernel](/isaac-os/how-to/optimize-your-host#jetpack-rt-kernel) |
+| Kernel | PREEMPT_RT for JetPack 7.2.2 / Jetson Linux R39.2.2; `/sys/kernel/realtime` reports `1` | [Use a real-time kernel](/isaac-os/how-to/optimize-your-host#jetpack-rt-kernel) |
 | CPU isolation | CPUs 0-13 online; 8-13 isolated; housekeeping and IRQs on 0-7 (`isolcpus=domain,managed_irq,8-13 irqaffinity=0-7 kthread_cpus=0-7`) | [Reduce scheduling interference](/isaac-os/how-to/optimize-your-host#reduce-scheduling-interference) |
 | Tickless and RCU offload | Not enabled; the prebuilt kernel lacks `CONFIG_NO_HZ_FULL` and `CONFIG_RCU_NOCB_CPU` | [Reduce scheduling interference](/isaac-os/how-to/optimize-your-host#reduce-scheduling-interference) |
 | RT CPU budget | Unlimited (`kernel.sched_rt_runtime_us=-1`) | [Real-time CPU budget](/isaac-os/how-to/optimize-your-host#real-time-cpu-budget) |

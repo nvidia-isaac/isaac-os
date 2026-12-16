@@ -80,6 +80,10 @@ void validate_wbc_params(const WbcParams& params) {
                                   "' collides with an input name");
     }
   }
+  if (params.quat_order != "wxyz" && params.quat_order != "xyzw") {
+    throw std::invalid_argument("'quat_order' value '" + params.quat_order +
+                                R"(' must be "wxyz" or "xyzw")");
+  }
   if (!input_names.contains(params.last_actions_input_name)) {
     throw std::invalid_argument("'last_actions_input_name' value '" +
                                 params.last_actions_input_name +

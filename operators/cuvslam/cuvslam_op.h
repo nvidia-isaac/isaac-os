@@ -24,10 +24,10 @@
 #include <holoscan/core/parameter_schema.hpp>
 #include <holoscan/core/sample.hpp>
 #include <holoscan/core/temporal_contract.hpp>
+#include <holoscan/robotics/pose_tree/pose_tree.hpp>
 #include <holoscan/sensor_io/sensor_schema_package.hpp>
 
 #include "camera_info_cpu_schema_traits.h"
-#include "common/pose_tree/pose_tree.hpp"
 #include "odometry_cpu_schema_traits.h"
 
 namespace isaac::os::ops {
@@ -88,7 +88,8 @@ class CuvslamOp final : public holoscan::Operator<CuvslamParams> {
   /// @param camera_count Cameras in the rig, from two up to kMaxCameras. Every one of them
   ///        contributes a frame to each estimate, so all must deliver for the tracker to run.
   CuvslamOp(std::chrono::nanoseconds alignment_window,
-            std::shared_ptr<isaac::os::pose_tree::PoseTree> pose_tree, std::size_t camera_count)
+            std::shared_ptr<holoscan::robotics::pose_tree::PoseTree> pose_tree,
+            std::size_t camera_count)
       : alignment_window_(alignment_window),
         pose_tree_(std::move(pose_tree)),
         camera_count_(camera_count) {}
@@ -196,7 +197,7 @@ class CuvslamOp final : public holoscan::Operator<CuvslamParams> {
   void begin_report_period(std::int64_t time_ns);
 
   std::chrono::nanoseconds alignment_window_;
-  std::shared_ptr<isaac::os::pose_tree::PoseTree> pose_tree_;
+  std::shared_ptr<holoscan::robotics::pose_tree::PoseTree> pose_tree_;
   /// Odometry mode resolved once during start(). The background build reads it from a thread the
   /// runtime does not quiesce, where the parameter aggregate itself is not safe to read.
   cuvslam::Odometry::OdometryMode odometry_mode_{cuvslam::Odometry::OdometryMode::Multicamera};
@@ -206,8 +207,8 @@ class CuvslamOp final : public holoscan::Operator<CuvslamParams> {
   std::string rig_frame_;
   /// Resolved once during start(). Every estimate is recorded against these, so looking the two
   /// names up again on each frame would be work with a known answer.
-  isaac::os::pose_tree::PoseTree::frame_t odometry_frame_id_{};
-  isaac::os::pose_tree::PoseTree::frame_t rig_frame_id_{};
+  holoscan::robotics::pose_tree::PoseTree::frame_t odometry_frame_id_{};
+  holoscan::robotics::pose_tree::PoseTree::frame_t rig_frame_id_{};
   std::unique_ptr<cuvslam::Odometry> tracker_;
   /// Valid while a background tracker build is in flight and its result has not been collected.
   std::future<bool> tracker_build_;

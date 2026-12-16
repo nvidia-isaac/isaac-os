@@ -7,7 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # mcap_replay_reference
 
-Minimal reference application for `common/mcap_replayer`. It opens an `.mcap` file written by
+Minimal reference application for `holoscan::robotics::mcap_replayer`. It opens an `.mcap` file
+written by
 `mcap_logger_reference` and replays seven of its topics, and an eighth when the recording holds
 it and this host can decode it, back into a live Holoscan graph at the timing they were recorded
 with, then prints a per-topic summary of the run.
@@ -59,8 +60,8 @@ the recorded timeline.
   (`ReplayOptions::playback_speed`). At `2.0` the file replays in half the time, with every
   interval between messages halved.
 - `--loop` -- sets `ReplayOptions::loop`: the recording starts over at its end. The run then has
-  no message count to end on, so it continues until Ctrl+C, which stops the graph and prints the
-  summary as a normal exit does.
+  no message count to end on, so it continues until Ctrl+C or SIGTERM, which stops the graph and
+  prints the summary as a normal exit does.
 - `--visualize` -- shows `counter_image`, and `counter_image_encoded` when it is replayed, each in
   a window of its own. Requires a display; without it, leave the flag off and the streams go to
   plain sinks. The windows and image layers are sized for
@@ -93,8 +94,8 @@ Without `--loop`, the app exits when replay reaches the end of the recording or 
   does within 5 seconds the replayer logs an error naming it and sends nothing, and this app exits
   with a failure. If reading the recording fails partway through, the replayer logs an error and
   this app also exits with a failure, saying the replay is incomplete. Otherwise it waits for
-  `replayer.finished()` (or Ctrl+C with `--loop`), and `replayer.stop()` joins the replay threads
-  and logs the summary.
+  `replayer.finished()` (or Ctrl+C or SIGTERM with `--loop`), and `replayer.stop()` joins the
+  replay threads and logs the summary.
 
 ## Reading the summary
 

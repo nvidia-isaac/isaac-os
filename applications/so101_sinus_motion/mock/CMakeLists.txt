@@ -15,7 +15,7 @@ target_link_libraries(mock_so101_sinus_motion
     holoscan::config_io
     holoscan::core
     holoscan::params
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
     isaac::common::so101_cpu_messages
     isaac::operators::simple_motion_planner
     isaac::operators::sinus_motion

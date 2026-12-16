@@ -10,12 +10,15 @@ Start Isaac Sim in a container, load a scene and connect an Isaac OS application
 over UCX. Configure the display, caches and control rate for your application.
 </Note>
 
+<llms-only>
+Before doing this task, read [For agents](/isaac-os/for-agents).
+Find the application, scene and host setup in the conversation and the user's project.
+</llms-only>
+
 <llms-ignore>
 <Prompt title="✨ Agent prompt: Set up Isaac Sim" hidePrompt actions={["cursor"]}>
-Find the application, scene and host setup in our conversation and project. Ask
-me for missing details.
-Follow [Set up Isaac Sim](/isaac-os/how-to/set-up-isaac-sim). Check compatibility,
-and verify that the simulator and application connect.
+Read [For agents](/isaac-os/for-agents) then follow
+[Set up Isaac Sim](/isaac-os/how-to/set-up-isaac-sim).
 </Prompt>
 </llms-ignore>
 
@@ -51,7 +54,7 @@ mode:
 ./isaac_os run <app> sim
 ```
 The simulator and all supplied Isaac Sim applications default to port `50008`.
-For Unitree applications, start the simulator with `-- --substeps 4`. See the
+The supplied G1 scenes select 50 Hz control automatically. See the
 [WBC](/isaac-os/reference/applications/wbc-g1#isaac-sim) and
 [GR00T/G1](/isaac-os/reference/applications/gr00t-n1-7-wbc-g1#isaac-sim) references
 for complete scene and controller commands. If you override the port, match it at both ends.
@@ -91,6 +94,15 @@ If `DISPLAY` is unset, `./isaac_sim` passes `--headless` to the Python
 entrypoint. If `DISPLAY` is set, it mounts X11 and prepares a Docker
 Xauthority file with `xauth` when available, falling back to
 `xhost +local:docker`.
+
+## Pause and resume
+
+Pausing the simulator stops both physics and control updates. The window stays
+responsive. Use the Play button to resume from the paused state.
+
+Space toggles play/pause when the Isaac Sim viewport has keyboard focus. Releasing
+Space does not resume the simulation. For WBC keyboard teleoperation, keep focus
+on the controller terminal when using Space to zero velocity.
 
 ## Assets
 
@@ -170,7 +182,7 @@ separator and entrypoint arguments after it:
 
 1. **Set the physics rate.** Set `physxScene:timeStepsPerSecond` on the USD
    `PhysicsScene` prim, or pass `--sim-dt <seconds>` to override it at launch.
-   For 200 Hz, use `--sim-dt 0.005`. Without either setting, the launcher uses 200 Hz.
+   For 200 Hz, use `--sim-dt 0.005`.
 2. **Configure physics-driven control.** In the scene's `ActionGraph`, add
    `isaacsim.core.nodes.OnPhysicsStep` and an
    `isaacsim.core.nodes.IsaacSimulationGate` named `physics_control_gate`, with
@@ -184,21 +196,16 @@ separator and entrypoint arguments after it:
    rendering on its separate trigger. The
    [G1 scene](../../operators/unitree_g1/assets/g1_ucx.usda)
    already has this wiring.
-3. **Choose the control rate.** Pass `--substeps N`, where `N` is the integer ratio
-   of physics rate to control rate. Use `4` for 200 Hz physics and 50 Hz control,
-   or `1` (the default) for control on every physics step.
+3. **Choose the control rate.** Use a supplied G1 scene for 50 Hz control.
+   For a custom scene, declare its control rate as described in the
+   [UCX entrypoint reference](../../tools/isaac-sim-ucx/README.md#physics-vs-control-rate),
+   or pass `--substeps N` explicitly.
 
-`--substeps` configures the named gate; it does not create it or rewire the graph.
-If you keep an `OnPlaybackTick` control chain, do not assume this ratio sets its rate.
-
-For the G1 WBC application, run its prepared scene at 200 Hz physics and 50 Hz control:
+Launch the G1 WBC scene:
 
 ```bash
-./isaac_sim run --scene operators/unitree_g1/assets/g1_ucx.usda \
-  -- --sim-dt 0.005 --substeps 4
+./isaac_sim run --scene operators/unitree_g1/assets/g1_ucx.usda
 ```
-See the [UCX entrypoint reference](../../tools/isaac-sim-ucx/README.md#physics-vs-control-rate)
-for stepping and clock details.
 
 See [application modes](/isaac-os/explanation/application-modes) for the two simulation
 patterns and clock differences, and [platforms](/isaac-os/reference/platforms)

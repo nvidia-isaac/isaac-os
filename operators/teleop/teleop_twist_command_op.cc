@@ -82,12 +82,7 @@ holoscan::Contract TeleopTwistCommandOp::contract() const {
   return contract;
 }
 
-void TeleopTwistCommandOp::start() {
-  const TeleopParams& config = params();
-  if (config.emit_period <= 0.0) {
-    throw holoscan::RuntimeError(holoscan::ErrorCode::kInvalidArgument,
-                                 "The teleop command interval must be a positive duration.");
-  }
+void TeleopTwistCommandOp::start_gamepad(const TeleopParams& config) {
   const bool device_configured = !config.gamepad_device.empty();
   const std::string device = resolve_device_path(config.gamepad_device, DeviceKind::kGamepad);
   if (device_configured && device.empty()) {
@@ -149,10 +144,19 @@ void TeleopTwistCommandOp::start() {
       mapping_ = {};
     }
   }
+}
 
+void TeleopTwistCommandOp::start() {
+  const TeleopParams& config = params();
+  if (config.emit_period <= 0.0) {
+    throw holoscan::RuntimeError(holoscan::ErrorCode::kInvalidArgument,
+                                 "The teleop command interval must be a positive duration.");
+  }
+  if (mode_ != Mode::kKeyboardOnly) start_gamepad(config);
   const EvdevDevice::Config keyboard_config{
       .device = config.keyboard_device,
-      .kind = DeviceKind::kKeyboard,
+      .kind =
+          mode_ == Mode::kKeyboardOnly ? DeviceKind::kStandaloneKeyboard : DeviceKind::kKeyboard,
   };
   keyboard_.open_or_defer(keyboard_config);
 
@@ -161,6 +165,11 @@ void TeleopTwistCommandOp::start() {
   upper_keyboard_was_pressed_ = false;
   lower_keyboard_was_pressed_ = false;
 
+  if (mode_ == Mode::kKeyboardOnly) {
+    HOLOSCAN_LOG_INFO(
+        "Keyboard control is ready. P enables the lower body; O toggles the upper-body hold.");
+    return;
+  }
   HOLOSCAN_LOG_INFO(
       "Teleop is ready. On the gamepad, press the lower-body enable to arm, then hold the motion "
       "gate to drive. When the gamepad is disarmed, W, S, A, D, Q, and E drive, and Space "
@@ -238,16 +247,17 @@ holoscan::expected<void, holoscan::Error> TeleopTwistCommandOp::compute(
   }
   const holoscan::EmitOptions options{.capture_time = *now};
 
-  const EvdevDevice::Reading reading = gamepad_.poll();
+  const EvdevDevice::Reading reading =
+      mode_ == Mode::kKeyboardOnly ? EvdevDevice::Reading{} : gamepad_.poll();
   keyboard_.poll();  // Drain events so the held-key state is current.
   // Update the arming latch before selecting a velocity source.
-  if (lower_body_enable_pressed(reading) && emit_enable_signals_) {
+  if (lower_body_enable_pressed(reading) && mode_ != Mode::kGamepadWithoutGates) {
     auto emitted = enable_lower_body.emit(true, options);
     if (!emitted) {
       return emitted;
     }
   }
-  if (upper_body_enable_pressed() && emit_enable_signals_) {
+  if (upper_body_enable_pressed() && mode_ != Mode::kGamepadWithoutGates) {
     auto emitted = enable_upper_body.emit(true, options);
     if (!emitted) {
       return emitted;

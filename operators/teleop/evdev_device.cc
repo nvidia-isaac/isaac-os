@@ -24,6 +24,10 @@
 
 namespace isaac::os::ops {
 
+namespace {
+bool has_kind_caps(libevdev* dev, DeviceKind kind);
+}
+
 constexpr int kReopenIntervalTicks = 50;  // ticks between reopen attempts while disconnected
 
 EvdevDevice::~EvdevDevice() { close(); }
@@ -66,6 +70,10 @@ bool EvdevDevice::try_open() {
   if (libevdev_new_from_fd(fd, &dev_) < 0) {
     dev_ = nullptr;
     ::close(fd);
+    return false;
+  }
+  if (cfg_.kind == DeviceKind::kStandaloneKeyboard && !has_kind_caps(dev_, cfg_.kind)) {
+    close();
     return false;
   }
   HOLOSCAN_LOG_INFO("Opened evdev device {} (\"{}\")", path, libevdev_get_name(dev_));
@@ -128,6 +136,7 @@ EvdevDevice::Reading EvdevDevice::poll() {
   }
 
   reading.connected = true;
+  if (cfg_.kind == DeviceKind::kStandaloneKeyboard) return reading;
   for (std::size_t i = 0; i < reading.axes.size(); ++i) {
     const int raw = libevdev_get_event_value(dev_, EV_ABS, cfg_.axes[i].code);
     const input_absinfo* info = libevdev_get_abs_info(dev_, cfg_.axes[i].code);
@@ -211,6 +220,15 @@ bool has_kind_caps(libevdev* dev, DeviceKind kind) {
     return libevdev_has_event_code(dev, EV_ABS, ABS_X) &&
            libevdev_has_event_code(dev, EV_ABS, ABS_Y) &&
            libevdev_has_event_code(dev, EV_KEY, BTN_GAMEPAD);
+  }
+  if (kind == DeviceKind::kStandaloneKeyboard) {
+    // Reject controllers that advertise keyboard keys, including devices without analog axes.
+    for (int code = BTN_JOYSTICK; code < BTN_DIGI; ++code) {
+      if (libevdev_has_event_code(dev, EV_KEY, code)) return false;
+    }
+    for (int code = BTN_DPAD_UP; code <= BTN_DPAD_RIGHT; ++code) {
+      if (libevdev_has_event_code(dev, EV_KEY, code)) return false;
+    }
   }
   return libevdev_has_event_code(dev, EV_KEY, KEY_W) &&
          libevdev_has_event_code(dev, EV_KEY, KEY_SPACE);

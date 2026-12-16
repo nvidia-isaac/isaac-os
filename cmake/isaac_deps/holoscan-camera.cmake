@@ -3,9 +3,7 @@
 
 # Holoscan Camera dependency setup.
 
-set(ISAAC_HOLOSCAN_CAMERA_GIT_TAG v1.0.0)
-set(ISAAC_HOLOSCAN_CAMERA_VERSION 1.0.0)
-
+set(ISAAC_HOLOSCAN_CAMERA_VERSION 1.1.0)
 
 if(TARGET holoscan::v4l2_capture_op)
   return()
@@ -26,12 +24,10 @@ isaac_set(ISAAC_BUILD_SIPL
 
 set(_holoscan_camera_git_repository "https://github.com/nvidia-holoscan/holoscan-camera.git")
 
-
 isaac_cpm_find_package(
   NAME holoscan_camera
   VERSION ${ISAAC_HOLOSCAN_CAMERA_VERSION}
   GIT_REPOSITORY "${_holoscan_camera_git_repository}"
-  GIT_TAG ${ISAAC_HOLOSCAN_CAMERA_GIT_TAG}
   OPTIONS
     "HOLOSCAN_CAMERA_BUILD_ALL OFF"
     "HOLOSCAN_CAMERA_BUILD_TESTING OFF"
@@ -39,7 +35,5 @@ isaac_cpm_find_package(
     "OP_sipl_capture_op ${ISAAC_BUILD_SIPL}"
     "OP_v4l2_capture_op ON"
 )
-
-
 
 unset(_holoscan_camera_git_repository)

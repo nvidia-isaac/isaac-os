@@ -1,0 +1,56 @@
+{
+  "controller": {
+    "binary": "/opt/mixed-criticality/bin/robot_control_benchmark_mixed_criticality_controller",
+    "build_record": "/var/tmp/mixed-criticality-build/controller",
+    "housekeeping_cpu": 0,
+    "housekeeping_cpus": "0-7",
+    "interface": "mgbe0_0",
+    "isolated_cpus": "8-13",
+    "mac": "02:00:00:00:00:01",
+    "ssh": "user@controller.example",
+    "test_address": "198.18.0.1/24",
+    "workdir": "/var/tmp/mixed-criticality"
+  },
+  "experiment": {
+    "control_cpu": 13,
+    "control_priority": 10,
+    "control_sms": 4,
+    "execution_trim": 100,
+    "load_cpu": 12,
+    "load_sms": 8,
+    "primary_trim": 1000,
+    "rx_queue": 0,
+    "seconds": 3600,
+    "stress_cpus": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+    ],
+    "support_cpus": [
+      9,
+      10
+    ],
+    "target_cpu": 11,
+    "udp_port": 6000
+  },
+  "observer": {
+    "binary": "/opt/mixed-criticality/bin/robot_control_benchmark_mixed_criticality_observer",
+    "build_record": "/var/tmp/mixed-criticality-build/observer",
+    "cpu": 8,
+    "housekeeping_cpu": 0,
+    "housekeeping_cpus": "0-7",
+    "interface": "enp1s0f0np0",
+    "isolated_cpus": "8",
+    "mac": "02:00:00:00:00:02",
+    "priority": 90,
+    "rdma_device": "mlx5_0",
+    "rdma_port": 1,
+    "require_preempt_rt": false,
+    "ssh": "user@observer.example",
+    "test_address": "198.18.0.2/24",
+    "workdir": "/var/tmp/mixed-criticality"
+  }
+}

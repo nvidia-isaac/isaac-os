@@ -93,9 +93,12 @@ class GamepadArmingLatch {
 /// An armed gamepad overrides the keyboard; its motion gate must be held to move.
 class TeleopTwistCommandOp final : public holoscan::Operator<TeleopParams> {
  public:
+  enum class Mode : std::uint8_t { kGamepadWithoutGates, kGamepadWithGates, kKeyboardOnly };
+
   /// Sim applications arm locally without emitting real-robot startup gates.
   explicit TeleopTwistCommandOp(bool emit_enable_signals = true)
-      : emit_enable_signals_(emit_enable_signals) {}
+      : mode_(emit_enable_signals ? Mode::kGamepadWithGates : Mode::kGamepadWithoutGates) {}
+  explicit TeleopTwistCommandOp(Mode mode) : mode_(mode) {}
 
   void setup(holoscan::OperatorSpec& spec) override;
   [[nodiscard]] holoscan::Contract contract() const override;
@@ -108,7 +111,9 @@ class TeleopTwistCommandOp final : public holoscan::Operator<TeleopParams> {
   holoscan::Output<bool> enable_upper_body;
 
  private:
-  bool emit_enable_signals_{true};
+  Mode mode_;
+
+  void start_gamepad(const TeleopParams& config);
 
   [[nodiscard]] std::array<float, 3> gamepad_command(const EvdevDevice::Reading& reading) const;
   [[nodiscard]] std::array<float, 3> keyboard_command() const;

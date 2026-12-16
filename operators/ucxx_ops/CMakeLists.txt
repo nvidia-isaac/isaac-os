@@ -41,9 +41,9 @@ target_link_libraries(ucxx_ops
     CUDA::cudart
     flatbuffers::flatbuffers
     holoscan::core
+    holoscan::robotics::schemas::joint
+    holoscan::robotics::schemas::wire
     holoscan::sensor_io
-    isaac::common::joint_cpu_messages
-    isaac::messages
     rapids_logger
     rmm
     ucm
@@ -61,7 +61,7 @@ if(ISAAC_BUILD_TESTS)
     CUDA::cudart
     GTest::gtest_main
     holoscan::core
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
     isaac::operators::ucxx_ops
   )
   # Separate processes acquire managed signals before CUDA/UCX start threads.

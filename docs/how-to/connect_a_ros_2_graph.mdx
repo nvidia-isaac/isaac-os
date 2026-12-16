@@ -10,19 +10,22 @@ Send a Holoscan graph's output to an existing ROS 2 node and receive that node's
 messages back into the graph.
 </Note>
 
+<llms-only>
+Before doing this task, read [For agents](/isaac-os/for-agents).
+Find the graph, ROS 2 nodes, topics and message types in the conversation and the user's
+project. Verify each requested direction of message exchange.
+</llms-only>
+
 <llms-ignore>
 <Prompt title="✨ Agent prompt: Exchange messages with ROS 2" hidePrompt actions={["cursor"]}>
-Find the graph, ROS 2 nodes, topics and message types in our conversation and
-project. Ask me for missing details.
-Follow [Exchange Messages with ROS 2](/isaac-os/how-to/connect-a-ros-2-graph).
-Map the messages, topics and QoS. Then verify that messages go in both directions
-and that the graph shuts down correctly.
+Read [For agents](/isaac-os/for-agents) then follow
+[Exchange Messages with ROS 2](/isaac-os/how-to/connect-a-ros-2-graph).
 </Prompt>
 </llms-ignore>
 
 ## Before you start
 
-- You have a C++ Holoscan graph, with the `isaac::common::ros2_bridge` library and ROS 2
+- You have a C++ Holoscan graph, with the `holoscan::robotics::ros2` library and ROS 2
   (`rclcpp` plus your message packages) available to your build. Inside the Isaac OS repository,
   [Build and run](/isaac-os/how-to/build-and-run) covers this. From your own project, see
   [Integrate in your project](/isaac-os/how-to/integrate-in-your-project).
@@ -39,10 +42,14 @@ which publishes a pose, has an external ROS 2 node relay it, and receives it bac
 
 ### Create the bridge
 
-The string names the `rclcpp::Node` the bridge runs under:
+Include the bridge and the shipped converters, which `default_converters.h` names (for example
+`PoseStampedConverter`). The string names the `rclcpp::Node` the bridge runs under:
 
 ```cpp
-isaac::os::ros2_bridge::Ros2Bridge<> bridge("my_app_bridge");
+#include <holoscan/robotics/ros2/default_converters.h>
+#include <holoscan/robotics/ros2/ros2_bridge.h>
+
+holoscan::robotics::ros2::Ros2Bridge bridge("my_app_bridge");
 ```
 
 ### Wire ports to topics
@@ -52,11 +59,11 @@ Give your graph a reference to the bridge:
 ```cpp
 class MyGraph final : public holoscan::Graph {
  public:
-  explicit MyGraph(isaac::os::ros2_bridge::Ros2Bridge<>& bridge)
+  explicit MyGraph(holoscan::robotics::ros2::Ros2Bridge& bridge)
       : Graph("my_graph"), bridge_(bridge) {}
 
  private:
-  isaac::os::ros2_bridge::Ros2Bridge<>& bridge_;
+  holoscan::robotics::ros2::Ros2Bridge& bridge_;
 };
 ```
 
@@ -69,16 +76,17 @@ void compose() override {
   set_default_clock(add_clock<holoscan::RealtimeClock>("clock"));
 
   auto generator = op<PoseGeneratorOp>("pose_generator");
-  bridge_.to_ros2<geometry_msgs::msg::PoseStamped, isaac::PoseCpuT>(
+  bridge_.to_ros2<holoscan::robotics::ros2::PoseStampedConverter>(
       *this, generator->out_pose, {.port_name = "out_pose", .ros2_topic = "/pose_out"});
 
   auto logger = op<PoseLoggerOp>("pose_logger");
-  bridge_.from_ros2<geometry_msgs::msg::PoseStamped, isaac::PoseCpuT>(
+  bridge_.from_ros2<holoscan::robotics::ros2::PoseStampedConverter>(
       *this, logger->in_pose, {.port_name = "in_pose", .ros2_topic = "/pose_in"});
 }
 ```
 
-The reference app's `ReferenceGraph` shows the complete class.
+The reference app's `ReferenceGraph` shows the complete class, with a generated message in place of
+`PoseCpuT`.
 
 ### Compile, start the bridge, then run
 
@@ -114,6 +122,7 @@ ros2 topic hz <topic>
 ```
 
 Use `ros2 topic echo <topic>` to inspect the values.
+Then stop the graph and bridge. Confirm that both stop without errors or a hang.
 
 To try the steps first, run the reference app. Its generator runs at 20 Hz, so the rate on its
 published topic should be about 20 Hz:
@@ -126,8 +135,11 @@ published topic should be about 20 Hz:
 ros2 topic hz /ros2_bridge_reference/pose_out
 ```
 
-On exit the reference app logs the poses sent, relayed and received. The three counts should
-match, and the app exits non-zero if no pose completed the round trip.
+On exit the reference app logs the poses sent, relayed and received. The three counts are
+normally equal. The app does not wait for poses in transit when the graph stops, so it can lose a
+pose at shutdown. The relayed and received counts can then be lower than the sent count. The count
+check fails the app only if no pose completed the round trip. The app also exits non-zero on other
+errors, such as a failed service call or a graph that does not stop cleanly.
 
 If the bridge was built with the CUDA buffer backend and the machine has a CUDA device, the app
 also round-trips a 640x480 image through ROS 2 as a CUDA buffer, and logs the image counts too.
@@ -157,10 +169,10 @@ Also round-tripping a 640x480 image as a CUDA buffer through /ros2_bridge_refere
 Call `to_ros2` once per topic with the same output and a different `port_name`:
 
 ```cpp
-bridge_.to_ros2<sensor_msgs::msg::JointState, isaac::JointStateCpuT>(
+bridge_.to_ros2<holoscan::robotics::ros2::JointStateConverter>(
     *this, my_op->joint_command_out,
     {.port_name = "joint_command_a", .ros2_topic = "/joint_commands_a"});
-bridge_.to_ros2<sensor_msgs::msg::JointState, isaac::JointStateCpuT>(
+bridge_.to_ros2<holoscan::robotics::ros2::JointStateConverter>(
     *this, my_op->joint_command_out,
     {.port_name = "joint_command_b", .ros2_topic = "/joint_commands_b"});
 ```
@@ -172,7 +184,7 @@ best-effort publisher, which is typical of camera drivers, and the topic stays s
 publisher, use `rclcpp::SensorDataQoS()`:
 
 ```cpp
-bridge_.from_ros2<sensor_msgs::msg::Image, holoscan::schema::ImageT>(
+bridge_.from_ros2<holoscan::robotics::ros2::ImageConverter>(
     *this, my_op->image_in,
     {.port_name = "camera_in",
      .ros2_topic = "/camera/image_raw",
@@ -190,12 +202,12 @@ The default size bound is 8 MiB, which covers a 1080p `rgb8` frame. For larger f
 `max_tensor_bytes` to width × height × bytes per pixel. For a 4K `rgb8` frame:
 
 ```cpp
-bridge_.from_ros2<sensor_msgs::msg::Image, holoscan::schema::ImageT>(
+bridge_.from_ros2<holoscan::robotics::ros2::ImageConverter>(
     *this, my_op->image_in,
     {.port_name = "image_in",
      .ros2_topic = "/camera/image",
      .max_tensor_bytes = 3840ULL * 2160 * 3,
-     .publisher_memory = isaac::os::ros2_bridge::Ros2MemoryKind::kHost});
+     .publisher_memory = holoscan::robotics::ros2::Ros2MemoryKind::kHost});
 ```
 
 `publisher_memory` says what the ROS publisher sends. A host topic works without it, but setting it
@@ -210,15 +222,15 @@ buffer backend in your build and in every ROS process involved. Set `memory_kind
 `pool_device` when you construct it:
 
 ```cpp
-isaac::os::ros2_bridge::Ros2Bridge<> bridge("my_app_bridge", /*pool_device=*/0);
+holoscan::robotics::ros2::Ros2Bridge bridge("my_app_bridge", /*pool_device=*/0);
 ```
 
 ```cpp
-bridge_.from_ros2<sensor_msgs::msg::Image, holoscan::schema::ImageT>(
+bridge_.from_ros2<holoscan::robotics::ros2::ImageConverter>(
     *this, my_op->image_in,
     {.port_name = "image_in",
      .ros2_topic = "/camera/image",
-     .memory_kind = isaac::os::ros2_bridge::Ros2MemoryKind::kCudaDevice});
+     .memory_kind = holoscan::robotics::ros2::Ros2MemoryKind::kCudaDevice});
 ```
 
 The SDK does not guess a CUDA device, so bind the imported topic to the bridge's GPU and pass the
@@ -236,7 +248,7 @@ intra-process communication for both the bridge and that node, as the reference 
 images are then handed over in place. Nodes in other processes need nothing:
 
 ```cpp
-isaac::os::ros2_bridge::Ros2Bridge<> bridge(
+holoscan::robotics::ros2::Ros2Bridge bridge(
     "my_app_bridge", /*pool_device=*/0, rclcpp::NodeOptions().use_intra_process_comms(true));
 auto node = std::make_shared<rclcpp::Node>(
     "my_node", rclcpp::NodeOptions().use_intra_process_comms(true));
@@ -246,7 +258,7 @@ Other combinations are possible, such as a host publisher feeding a GPU topic, o
 tensor with `to_ros2`.
 
 See the
-[library README](../../common/ros2_bridge/README.md#gpu-resident-images-memory_kind)
+[library README](../../modules/robotics/src/ros2/README.md#gpu-resident-images-memory_kind)
 for each case.
 
 
@@ -260,7 +272,7 @@ The bridge uses each message's `header.stamp` as its capture time.
 const holoscan::ClockKey clock = add_clock<holoscan::RealtimeClock>(
     "clock", holoscan::RealtimeClock::Config{.use_time_since_epoch = true});
 set_default_clock(clock);
-bridge_.from_ros2<geometry_msgs::msg::PoseStamped, isaac::PoseCpuT>(
+bridge_.from_ros2<holoscan::robotics::ros2::PoseStampedConverter>(
     *this, my_op->pose_in,
     {.port_name = "pose", .ros2_topic = "/pose", .capture_time_clock = clock});
 ```
@@ -270,22 +282,60 @@ The clock must count the same time as the ROS 2 stamps. For wall-clock ROS 2, th
 with the time the bridge received it, and the bridge logs a warning. Triggers that fire on arrival,
 such as `OnEach`, do not need a capture time.
 
-## Use your own message type
+## Add a new message type
 
-Register a converter for the pair, extend the built-in set, and pass it to the bridge:
+The bridge carries a ROS 2 message once it has a converter. Pick the path that matches what you
+need on the Isaac OS side.
 
-```cpp
-struct MyConverter : isaac::os::ros2_bridge::DefaultRos2Converter {
-  using SupportedPairs = decltype(std::tuple_cat(
-      DefaultRos2Converter::SupportedPairs{},
-      std::tuple<isaac::os::ros2_bridge::Converter<my_msgs::msg::Custom, my::CustomT>>{}));
-};
+<Accordion title="Carry a ROS 2 message exactly (generated 1:1 mirror)">
 
-isaac::os::ros2_bridge::Ros2Bridge<MyConverter> bridge("my_app_bridge");
+Use this when you want every field of the ROS 2 message and have no Isaac OS type to map it to.
+Generate a FlatBuffers mirror at build time instead of writing a converter:
+
+```cmake
+isaac_add_ros2_msg_schema(TARGET battery_mirror MSGS sensor_msgs/msg/BatteryState
+                          DEFAULT_MAX_SERIALIZED_SIZE 4096)
+target_link_libraries(my_app PRIVATE battery_mirror)
 ```
 
-The `Converter` specialization itself is described in the
-[library README](../../common/ros2_bridge/README.md#adding-a-custom-converter).
+Include the header of the message and name its converter in the call:
+
+```cpp
+#include "ros2_sensor_msgs_battery_state_converter.h"
+
+bridge_.from_ros2<ros2::sensor_msgs::BatteryStateConverter>(
+    *this, op->battery, {.port_name = "battery", .ros2_topic = "/battery"});
+```
+
+The generated type is a separate type from the Isaac types such as `JointStateCpuT`. The
+[library README](../../modules/robotics/src/ros2/README.md#generated-converters-exact-ros-2-parity) lists
+what it supports and rejects.
+
+</Accordion>
+
+<Accordion title="Convert to your own Isaac OS type (custom converter)">
+
+Use this when you have your own Isaac OS message and want to control the conversion, or when the
+message needs handling that generation doesn't support. Write a converter for the pair and name it
+in the call, as you do a shipped one:
+
+```cpp
+struct CustomConverter {
+  using Ros2Type = my_msgs::msg::Custom;
+  using HsdkType = my::CustomT;
+
+  static my::CustomT to_hsdk(const my_msgs::msg::Custom& msg) { /* ... */ }
+  static my_msgs::msg::Custom to_ros2(const my::CustomT& msg) { /* ... */ }
+};
+
+bridge_.from_ros2<CustomConverter>(
+    *this, sink->in, {.port_name = "custom", .ros2_topic = "/custom"});
+```
+
+The members a converter needs are described in the
+[library README](../../modules/robotics/src/ros2/README.md#adding-a-custom-converter).
+
+</Accordion>
 
 
 ## If the topic is not what you expect
@@ -321,8 +371,8 @@ exported topic's tensor, in the options you pass to `compile()`. See
 
 <Accordion title="⚠️ A from_ros2 or to_ros2 call does not compile">
 
-The `<Ros2T, HsdkT>` pair is not registered. See
-[Use your own message type](#use-your-own-message-type).
+The converter named in the call is missing a member the bridge needs. See
+[Add a new message type](#add-a-new-message-type).
 
 </Accordion>
 
@@ -344,7 +394,7 @@ default `RealtimeClock`, which counts from its own start. Create it with
 
 ## Related
 
-- [Library README](../../common/ros2_bridge/README.md):
+- [Library README](../../modules/robotics/src/ros2/README.md):
   built-in message pairs, converter contracts, tensor messages, capture time and wiring limits.
 
 - [ROS 2 bridge reference](/isaac-os/reference/applications/ros2-bridge-reference):

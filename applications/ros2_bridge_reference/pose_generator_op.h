@@ -17,19 +17,21 @@
 #include <holoscan/core/temporal_contract.hpp>
 #include <holoscan/logger/logger.hpp>
 
-#include "pose_cpu_schema_traits.h"  // Also brings in holoscan::schema::HeaderT.
+#include "ros2_geometry_msgs_pose_stamped_schema_traits.h"
 
 namespace isaac::os::ros2_bridge_reference {
 
-// Emits an isaac::PoseCpuT every tick describing constant-speed circular motion in the XY
-// plane -- deliberately the only signal in this app, since the point is to exercise ros2_bridge's
-// to_ros2/from_ros2 round trip, not to showcase every convertible message type (see
-// mcap_logger_reference's CircularMotionOp for that).
+// Emits a ros2::geometry_msgs::PoseStampedT every tick describing constant-speed circular motion in
+// the XY plane -- deliberately the only signal in this app, since the point is to exercise
+// ros2_bridge's to_ros2/from_ros2 round trip, not to showcase every convertible message type (see
+// mcap_logger_reference's CircularMotionOp for that). PoseStampedT is the generated mirror of
+// geometry_msgs/PoseStamped, so the stamp the ROS 2 message carries is the header this op fills in.
 class PoseGeneratorOp final : public holoscan::Operator<> {
  public:
   static constexpr auto kPeriod = std::chrono::milliseconds(50);  // 20 Hz.
   static constexpr double kRadiusM = 2.0;
   static constexpr double kAngularFrequency = std::numbers::pi;  // rad/s (0.5 Hz revolution).
+  static constexpr std::int64_t kNanosecondsPerSecond = 1000000000;
 
   void setup(holoscan::OperatorSpec& spec) override { spec.output(out_pose, "out_pose"); }
 
@@ -53,27 +55,32 @@ class PoseGeneratorOp final : public holoscan::Operator<> {
                                            std::chrono::system_clock::now().time_since_epoch())
                                            .count();
 
-    const holoscan::schema::Vector3d position(kRadiusM * std::cos(theta),
-                                              kRadiusM * std::sin(theta), 0.0);
-    // Yaw quaternion facing the direction of travel: tangent leads position by 90 degrees for
-    // CCW motion. holoscan.schema.Quaterniond is (x, y, z, w) on the wire already -- no
-    // reordering needed.
-    const double yaw = theta + (std::numbers::pi / 2.0);
-    const holoscan::schema::Quaterniond orientation(0.0, 0.0, std::sin(yaw / 2.0),
-                                                    std::cos(yaw / 2.0));
-
-    isaac::PoseCpuT pose;
-    pose.position = position;
-    pose.orientation = orientation;
-    pose.header = std::make_shared<holoscan::schema::HeaderT>();
+    ros2::geometry_msgs::PoseStampedT pose;
+    pose.header = std::make_shared<ros2::std_msgs::HeaderT>();
     pose.header->frame_id = "world";
-    pose.header->capture_timestamp_ns = wall_clock_ns;
+    pose.header->stamp = std::make_shared<ros2::builtin_interfaces::TimeT>();
+    pose.header->stamp->sec = static_cast<std::int32_t>(wall_clock_ns / kNanosecondsPerSecond);
+    pose.header->stamp->nanosec = static_cast<std::uint32_t>(wall_clock_ns % kNanosecondsPerSecond);
+
+    pose.pose = std::make_shared<ros2::geometry_msgs::PoseT>();
+    pose.pose->position = std::make_shared<ros2::geometry_msgs::PointT>();
+    pose.pose->position->x = kRadiusM * std::cos(theta);
+    pose.pose->position->y = kRadiusM * std::sin(theta);
+    pose.pose->position->z = 0.0;
+    // Yaw quaternion facing the direction of travel: tangent leads position by 90 degrees for
+    // CCW motion.
+    const double yaw = theta + (std::numbers::pi / 2.0);
+    pose.pose->orientation = std::make_shared<ros2::geometry_msgs::QuaternionT>();
+    pose.pose->orientation->x = 0.0;
+    pose.pose->orientation->y = 0.0;
+    pose.pose->orientation->z = std::sin(yaw / 2.0);
+    pose.pose->orientation->w = std::cos(yaw / 2.0);
     auto result = out_pose.emit(pose);
     if (result) ++sent_count_;
     return result;
   }
 
-  holoscan::Output<isaac::PoseCpuT> out_pose;
+  holoscan::Output<ros2::geometry_msgs::PoseStampedT> out_pose;
 
  private:
   std::uint64_t tick_count_ = 0;

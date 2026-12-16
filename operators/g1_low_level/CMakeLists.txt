@@ -24,7 +24,7 @@ target_include_directories(g1_low_level_joint_command_publisher_op PUBLIC ${PROJ
 target_link_libraries(g1_low_level_joint_command_publisher_op
   PUBLIC
     holoscan::core
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
     unitree_sdk2
 )
 
@@ -38,9 +38,9 @@ target_include_directories(g1_low_level_joint_state_subscriber_op PUBLIC ${PROJE
 target_link_libraries(g1_low_level_joint_state_subscriber_op
   PUBLIC
     holoscan::core
+    holoscan::robotics::schemas::joint
     holoscan::sensor_io
     isaac::operators::g1_low_level::imu_conversion
-    isaac::common::joint_cpu_messages
     unitree_sdk2
 )
 

@@ -1,0 +1,39 @@
+{
+  "application": {
+    "authors": [
+      {
+        "affiliation": "NVIDIA",
+        "name": "NVIDIA Corporation"
+      }
+    ],
+    "changelog": {},
+    "default_mode": "help",
+    "description": "Networked mixed-criticality robot-control benchmark with CPU or GPU IK, a target producer, GPU contention, and an external hardware-timestamped observer.",
+    "holoscan_sdk": {
+      "minimum_required_version": "5.1.0",
+      "tested_versions": []
+    },
+    "language": "C++",
+    "modes": {
+      "help": {
+        "description": "Show controller options. Configure both endpoints before a measurement.",
+        "run": {
+          "command": "<isaac_app_bin>/robot_control_benchmark_mixed_criticality_controller --help",
+          "workdir": "isaac_root"
+        }
+      }
+    },
+    "name": "robot_control_benchmark_mixed_criticality",
+    "platforms": [
+      "x86_64",
+      "aarch64"
+    ],
+    "ranking": 0,
+    "requirements": {},
+    "tags": [
+      "benchmark",
+      "robotics"
+    ],
+    "version": "1.0.0"
+  }
+}

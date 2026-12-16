@@ -1,0 +1,42 @@
+{
+  "$schema": "urn:holoscan:module:v2",
+  "module": {
+    "authors": [
+      {
+        "affiliation": "NVIDIA",
+        "name": "NVIDIA Corporation"
+      }
+    ],
+    "description": "Reusable robotics schemas, pose tree, optional ROS 2 integration, and MCAP recording/replay from Isaac OS. Development source module; no published binary artifacts.",
+    "documentation": {
+      "readme": "README.md"
+    },
+    "holoscan_sdk": {
+      "minimum_required_version": "5.1.0",
+      "tested_versions": []
+    },
+    "language": [
+      "C++"
+    ],
+    "license": "Apache-2.0",
+    "name": "holoscan-robotics",
+    "namespace": {
+      "cpp": "holoscan::robotics"
+    },
+    "platforms": [
+      "x86_64",
+      "aarch64"
+    ],
+    "tags": [
+      "mcap",
+      "recording",
+      "robotics",
+      "ros2",
+      "schemas"
+    ],
+    "testing": {
+      "cpp": "ctest"
+    },
+    "version": "0.1.0"
+  }
+}

@@ -8,7 +8,7 @@
 
 #include <string_view>
 
-#include "holoscan/schema/flatbuffer_schema_traits.hpp"
+#include <holoscan/schema/flatbuffer_schema_traits.hpp>
 
 namespace isaac::os::ops {
 

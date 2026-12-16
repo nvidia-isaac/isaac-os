@@ -7,7 +7,7 @@ if(TARGET holoscan::core)
   return()
 endif()
 
-set(ISAAC_HOLOSCAN_VERSION 5.0)
+set(ISAAC_HOLOSCAN_VERSION 5.1)
 
 include(isaac_target_scope)
 

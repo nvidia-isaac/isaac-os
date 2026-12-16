@@ -33,7 +33,10 @@
     "lint:fix": "eslint --fix .",
     "local-install": "foxglove-extension install",
     "package": "foxglove-extension package",
-    "test": "jest"
+    "package:verified": "npm run verify && npm run package",
+    "test": "jest",
+    "typecheck": "tsc --noEmit",
+    "verify": "npm run lint:ci && npm run typecheck && npm test -- --runInBand"
   },
   "version": "0.0.3"
 }

@@ -32,7 +32,6 @@ For every skill:
   static files into `assets/`, linked directly from `SKILL.md` without nested reference chains.
 - Every referenced file must exist in the repository. Use repository-relative paths, never
   contributor-specific home paths.
-- Do not commit generated validation reports, skill cards, benchmarks, or signatures.
 
 
 ## Frontmatter
@@ -75,18 +74,16 @@ metadata:
 
 ## Product skills
 
-End each product skill with a `## Links` section. It tells agents how to resolve the skill's
-checkout-relative links without a checkout. Keep it aligned with **Find Isaac OS** in
-`docs/for_agents.mdx`:
+Put link guidance in a blockquote directly below each product skill's title. It tells
+agents how to resolve checkout-relative links without a checkout. Keep it aligned with
+**Find Isaac OS** in `docs/for_agents.mdx`:
 
 ````md
-## Links
-
-The links in this skill are paths in an Isaac OS checkout. Without a checkout, find
-docs pages in [llms.txt](https://docs.nvidia.com/isaac-os/llms.txt) for your Isaac OS
-version, and other files in the
-[source repository](https://github.com/nvidia-isaac/isaac-os) at your tag or commit.
-If your version is not in `llms.txt`, read `docs/` in the source repository.
+> The links in this skill are paths in an Isaac OS checkout. Without a checkout, find
+> docs pages in [llms.txt](https://docs.nvidia.com/isaac-os/llms.txt) for your Isaac OS
+> version, and other files in the
+> [source repository](https://github.com/nvidia-isaac/isaac-os) at your tag or commit.
+> If your version is not in `llms.txt`, read `docs/` in the source repository.
 ````
 
 - Keep bundled references inside the skill directory. Other skills are optional: when you link

@@ -20,8 +20,8 @@
 #include <unordered_map>
 #include <vector>
 
-#include "common/mcap_logger/tests/scoped_temp_directory.h"
 #include "common/so101_driver/feetech_serial_driver.h"
+#include "modules/robotics/src/recording/mcap_logger/tests/scoped_temp_directory.h"
 
 namespace isaac::so101::testing {
 class SyntheticReadError : public std::runtime_error {

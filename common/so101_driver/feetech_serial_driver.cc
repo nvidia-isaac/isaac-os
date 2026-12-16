@@ -20,8 +20,8 @@
 #include <unordered_set>
 #include <utility>
 
-#include "ftservo/SCServo.h"
-#include "nlohmann/json.hpp"
+#include <ftservo/SCServo.h>
+#include <nlohmann/json.hpp>
 
 #include "common/so101_driver/so101_unit_conversions.h"
 

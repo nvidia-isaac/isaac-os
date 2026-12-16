@@ -155,6 +155,36 @@ class IsaacDocLinksTestCase(TestCase):
                     self.assertEqual(len(findings), 1)
                     self.assertIn('use a relative source path', findings[0].message)
 
+    def test_explicit_skill_sources_check_selected_files_without_scanning_other_skills(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            changed = root / 'skills/changed/SKILL.md'
+            untouched = root / 'skills/untouched/SKILL.md'
+            contributor = root / '.agents/skills/contributor/SKILL.md'
+            for source in (changed, untouched, contributor):
+                source.parent.mkdir(parents=True)
+                source.write_text('[Missing](missing.md)\n')
+            with redirect_stdout(StringIO()):
+                self.assertEqual(check_local_file_links(root), [])
+                findings = check_local_file_links(root, [changed.relative_to(root)])
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(findings[0].path, changed.relative_to(root))
+            self.assertIn('missing local target', findings[0].message)
+
+            target = changed.parent / 'references/guide.md'
+            target.parent.mkdir()
+            target.write_text('# Guide\n')
+            changed.write_text('[Guide](references/guide.md)\n')
+            with redirect_stdout(StringIO()):
+                self.assertEqual(check_local_file_links(root, [changed]), [])
+
+    def test_explicit_markdown_sources_reject_missing_files_and_paths_outside_repository(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            for source in (Path('missing.md'), root.parent / 'outside.md'):
+                with self.subTest(source=source), self.assertRaises(ValueError):
+                    check_local_file_links(root, [source])
+
     def test_navigation_reports_missing_pages_and_duplicate_routes(self) -> None:
         with TemporaryDirectory() as directory:
             docs = Path(directory) / 'docs'

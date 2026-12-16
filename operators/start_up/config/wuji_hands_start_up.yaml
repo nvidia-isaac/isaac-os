@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Start-up routine for a pair of Wuji Hand 2 (StartUpOp). Loaded via the `config_file` path in the
+# application's `hands_start_up` block, which also sets sdk_joint_order and auto_enable_delay.
+# Gains and positions are regex -> value maps over sdk_joint_order (most specific match wins).
+#
+# The routine ramps both hands from their measured pose to open (every joint at zero) and holds
+# them there. The hands are powered from a hold at their measured pose, so the ramp must start
+# where they are; the Wuji hands session refuses a first command more than 0.1 rad away.
+
+control_dt: 0.02 # 50 Hz pipeline; the durations below convert to steps
+
+# Deployment-validated Wuji Hand 2 gains; the hands session refuses kp above 5 or kd above 0.2.
+kp:
+  '.*': 5.0
+kd:
+  '.*': 0.1
+dwell_duration: 0.5 # min hold at each waypoint before the velocity-settled check
+vel_settled_threshold: 0.5 # max joint velocity (rad/s) that counts as settled
+waypoints:
+  - name: open
+    duration: 2.0
+    joint_positions:
+      '.*': 0.0

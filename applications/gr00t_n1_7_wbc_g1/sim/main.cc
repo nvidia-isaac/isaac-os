@@ -23,19 +23,20 @@
 #include <holoscan/core/compile.hpp>
 #include <holoscan/core/diagnostic.hpp>
 #include <holoscan/core/graph.hpp>
+#include <holoscan/core/late_shutdown_signals.hpp>
 #include <holoscan/core/run.hpp>
+#include <holoscan/logger/logger.hpp>
 #include <holoscan/params/config.hpp>
 #include <holoscan/time/synthetic_clock.hpp>
 #include <holoscan/visualization/holoviz_op.hpp>
 
-#include "applications/gr00t_n1_7_wbc_g1/green_context.h"
-#include "applications/gr00t_n1_7_wbc_g1/shutdown_signals.h"
+#include "common/green_context/green_context.h"
 #include "operators/agile_wbc/agile_wbc_op.h"
 #include "operators/agile_wbc/history_term_config_codec.h"
 #include "operators/gr00t_action_handler/gr00t_action_handler_op.h"
 #include "operators/gr00t_n1_7/gr00t_n1_7_fused_op.h"
 #include "operators/gr00t_n1_7/gr00t_n1_7_model_config_codec.h"
-#include "operators/joint_command_combiner/joint_command_combiner_op.h"
+#include "operators/joint_layout/joint_layout_ops.h"
 #include "operators/start_up/start_up_op.h"
 #include "operators/start_up/start_up_params_config_codec.h"
 #include "operators/teleop/teleop_params_config_codec.h"
@@ -89,7 +90,7 @@ void parse_options(CLI::App& cli, Options& options, int argc, char** argv) {
   cli.parse(argc, argv);
 }
 
-int run(const Options& app_options, const ShutdownSignals& shutdown) {
+int run(const Options& app_options, const holoscan::LateShutdownSignals& shutdown) {
   if (cudaSetDevice(0) != cudaSuccess || cudaFree(nullptr) != cudaSuccess)
     throw std::runtime_error("Unable to initialize CUDA before UCX startup.");
   // Parse operator parameters.
@@ -195,7 +196,10 @@ int run(const Options& app_options, const ShutdownSignals& shutdown) {
     return 0;
   }
   auto session = holoscan::run_async(plan);
-  shutdown.wait(session);
+  if (const auto waited = shutdown.wait(session); !waited) {
+    HOLOSCAN_LOG_ERROR("Unable to wait for application shutdown: {}", waited.error().message);
+    return 1;
+  }
   for (const auto& diagnostic : session.diagnostics()) {
     std::cerr << holoscan::format_diagnostic(diagnostic, plan.graph()) << '\n';
   }
@@ -211,8 +215,18 @@ int main(int argc, char** argv) {
   CLI::App cli{"Run the HSDK5 GR00T N1.7 and WBC simulation application"};
   try {
     isaac::os::parse_options(cli, options, argc, argv);
-    const isaac::os::ShutdownSignals shutdown;
-    return isaac::os::run(options, shutdown);
+    auto shutdown = holoscan::LateShutdownSignals::create();
+    if (!shutdown) {
+      HOLOSCAN_LOG_ERROR("Unable to install shutdown signal handlers: {}",
+                         shutdown.error().message);
+      return 1;
+    }
+    const int result = isaac::os::run(options, *shutdown);
+    if (const auto closed = shutdown->close(); !closed) {
+      HOLOSCAN_LOG_ERROR("Unable to restore shutdown signal handlers: {}", closed.error().message);
+      return 1;
+    }
+    return result;
   } catch (const CLI::ParseError& error) {
     return cli.exit(error);
   } catch (const std::exception& error) {

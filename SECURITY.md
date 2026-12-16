@@ -75,7 +75,7 @@ Key boundaries and interfaces:
   memory work.
 * **Foxglove visualization:** converters under `tools/foxglove` are schema
   plugins for visualization clients, not a hosted service. Separately, the
-  MCAP logger (`common/mcap_logger`) can optionally host a Foxglove
+  MCAP logger (`modules/robotics/src/recording/mcap_logger`) can optionally host a Foxglove
   WebSocket server inside the application process to stream recorded topics
   live. It is disabled by default and is an unauthenticated, read-only
   observation path when enabled — see "Foxglove live streaming" below.
@@ -166,7 +166,7 @@ application-specific secure gateway.
 
 ### Foxglove live streaming
 
-The MCAP logger (`common/mcap_logger`) can stream the topics it
+The MCAP logger (`modules/robotics/src/recording/mcap_logger`) can stream the topics it
 records to a Foxglove client over a WebSocket server it hosts in the
 application process. This is **off by default** (`enable_stream = false`);
 nothing listens on any port unless an application explicitly opts in.

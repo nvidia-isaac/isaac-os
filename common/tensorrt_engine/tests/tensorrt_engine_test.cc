@@ -5,11 +5,12 @@
 
 #include "common/tensorrt_engine/tensorrt_engine.h"
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
 
-#include "gtest/gtest.h"
+#include <gtest/gtest.h>
 
 namespace isaac {
 
@@ -58,6 +59,42 @@ TEST(TensorRTEngineTest, LoadsIdentityModel) {
   const auto out_shape = ctx.getTensorShape("output");
   ASSERT_EQ(out_shape.nbDims, 1);
   EXPECT_EQ(out_shape.d[0], 4);
+
+  std::filesystem::remove_all(tmp_dir);
+}
+
+TEST(TensorRTEngineTest, CachesEachPrecisionSeparately) {
+  auto pattern = (std::filesystem::temp_directory_path() /  // NOSONAR: mkdtemp creates a private
+                                                            // directory atomically.
+                  "tensorrt-precision-XXXXXX")
+                     .string();
+  const char* created = ::mkdtemp(pattern.data());
+  ASSERT_NE(created, nullptr);
+  const std::filesystem::path tmp_dir{created};
+  const auto tmp_onnx = tmp_dir / "identity.onnx";
+  ASSERT_TRUE(std::filesystem::copy_file(TEST_DATA_DIR "/identity.onnx", tmp_onnx));
+
+  const auto engine_files = [&tmp_dir](bool bf16) {
+    int count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(tmp_dir)) {
+      const std::string name = entry.path().filename().string();
+      if (name.ends_with(".engine") && name.ends_with(".bf16.engine") == bf16) {
+        ++count;
+      }
+    }
+    return count;
+  };
+
+  auto fp32 = TensorRTEngine::create("fp32 test", tmp_onnx.string());
+  ASSERT_TRUE(fp32.has_value());
+  EXPECT_EQ(engine_files(false), 1);
+  EXPECT_EQ(engine_files(true), 0);
+
+  auto bf16 = TensorRTEngine::create("bf16 test", tmp_onnx.string(), TensorRTPrecision::kBf16);
+  ASSERT_TRUE(bf16.has_value());
+  EXPECT_EQ((*bf16)->engine().getNbIOTensors(), 2);
+  EXPECT_EQ(engine_files(false), 1);
+  EXPECT_EQ(engine_files(true), 1);
 
   std::filesystem::remove_all(tmp_dir);
 }

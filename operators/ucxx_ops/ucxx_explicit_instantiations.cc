@@ -10,7 +10,7 @@
 
 #include <concepts>
 
-#include "holoscan/core/sample.hpp"
+#include <holoscan/core/sample.hpp>
 
 #include "operators/ucxx_ops/ucxx_receiver_op.h"
 #include "operators/ucxx_ops/ucxx_sender_op.h"

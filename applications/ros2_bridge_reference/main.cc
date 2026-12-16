@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <csignal>
@@ -10,10 +11,14 @@
 #include <exception>
 #include <iostream>
 #include <memory>
+#include <optional>
+#include <std_srvs/srv/trigger.hpp>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
+
+#include <rclcpp/rclcpp.hpp>
 
 #ifdef ISAAC_ROS2_BRIDGE_CUDA_BUFFER
 #include <rcutils/logging.h>
@@ -21,16 +26,16 @@
 #include <cuda_runtime.h>
 #endif
 
-#include "holoscan/core/compile.hpp"
-#include "holoscan/core/diagnostic.hpp"
-#include "holoscan/core/run.hpp"
-#include "holoscan/logger/logger.hpp"
+#include <holoscan/core/compile.hpp>
+#include <holoscan/core/diagnostic.hpp>
+#include <holoscan/core/run.hpp>
+#include <holoscan/logger/logger.hpp>
+#include <holoscan/robotics/ros2/ros2_bridge.h>
 
 #include "applications/ros2_bridge_reference/image_check_op.h"
 #include "applications/ros2_bridge_reference/image_relay_node.h"
 #include "applications/ros2_bridge_reference/pose_relay_node.h"
 #include "applications/ros2_bridge_reference/reference_graph.h"
-#include "common/ros2_bridge/ros2_bridge.h"
 
 // A signal handler is a function with C language linkage, so these two live at global scope.
 // The flag is a function-local static, set only by the handler.
@@ -80,6 +85,35 @@ void print_usage(std::string_view executable) {
   std::cout << "Usage: " << executable << " [--duration-s=<positive integer, default 10>]\n";
 }
 
+// Calls a std_srvs/Trigger service once from a node of its own and returns the response, or
+// nothing if the service did not appear and answer within `limit` together. This is the external
+// ROS2 caller of the app's services, like the relay nodes are the external participants of its
+// topics. The bridge has already initialized rclcpp for the process.
+std::optional<std_srvs::srv::Trigger::Response> call_trigger(const std::string& service_name,
+                                                             std::chrono::seconds limit) {
+  auto node = std::make_shared<rclcpp::Node>("ros2_bridge_reference_service_client");
+  auto client = node->create_client<std_srvs::srv::Trigger>(service_name);
+  const auto deadline = std::chrono::steady_clock::now() + limit;
+  if (!client->wait_for_service(limit)) {
+    return std::nullopt;
+  }
+  auto future = client->async_send_request(std::make_shared<std_srvs::srv::Trigger::Request>());
+  // A negative timeout would mean "wait forever" to rclcpp, so never pass less than 1 ms.
+  const auto remaining = std::max<std::chrono::nanoseconds>(
+      deadline - std::chrono::steady_clock::now(), std::chrono::milliseconds(1));
+  if (rclcpp::spin_until_future_complete(node, future, remaining) !=
+      rclcpp::FutureReturnCode::SUCCESS) {
+    return std::nullopt;
+  }
+  return *future.get();
+}
+
+// How a service call ended, for the log.
+const char* service_outcome(const std::optional<std_srvs::srv::Trigger::Response>& response) {
+  if (!response) return "did not answer";
+  return response->success ? "answered" : "failed";
+}
+
 int run(const Options& options) {
   // The GPU image path runs automatically when ros2_bridge was built with the CUDA buffer backend
   // and this machine has a CUDA device; otherwise the app warns and is the pose round trip alone.
@@ -99,7 +133,7 @@ int run(const Options& options) {
   // The relay node below shares this process, so give both nodes intra-process communication: the
   // GPU images between them are then handed over in place, instead of through the ROS CUDA buffer
   // backend's same-process IPC path, which blocks every publish on the GPU.
-  isaac::os::ros2_bridge::Ros2Bridge<> bridge(
+  holoscan::robotics::ros2::Ros2Bridge bridge(
       "ros2_bridge_reference_bridge_node", 0,
       rclcpp::NodeOptions().use_intra_process_comms(cuda_image));
 
@@ -156,6 +190,23 @@ int run(const Options& options) {
 
   holoscan::RunSession run_session = holoscan::run_async(plan);
 
+  // Call both services from an external ROS2 node, once the graph is running. The capture call
+  // goes through the graph, so it also proves the request and response topics are connected.
+  // Each limit covers the wait for the service to appear and for the answer together, so the two
+  // calls take at most 3 s + 7 s. The capture limit stays above the capture service's own 5 s
+  // timeout, so a slow graph shows as the service's failure response.
+  constexpr auto kPingLimit = std::chrono::seconds(3);
+  constexpr auto kCaptureLimit = std::chrono::seconds(7);
+  const auto ping = call_trigger(kPingService, kPingLimit);
+  const auto capture = call_trigger(kCaptureService, kCaptureLimit);
+  const bool services_ok = ping && ping->success && capture && capture->success;
+  if (ping) {
+    HOLOSCAN_LOG_INFO("Service {} answered: {}", kPingService, ping->message);
+  }
+  if (capture) {
+    HOLOSCAN_LOG_INFO("Service {} answered: {}", kCaptureService, capture->message);
+  }
+
   // The bridge leaves signals to the app, so until this point Ctrl+C kills the process, including
   // if startup hangs. From here a signal ends the run early and takes the same orderly stop as the
   // timer; a second one is not caught, so it still kills a shutdown that hangs.
@@ -206,6 +257,12 @@ int run(const Options& options) {
     HOLOSCAN_LOG_ERROR(
         "No pose completed the round trip through the external relay node -- ros2_bridge did not "
         "deliver anything.");
+    return 1;
+  }
+  if (!services_ok) {
+    HOLOSCAN_LOG_ERROR(
+        "A service call did not succeed: the ping service {} and the pose capture service {}.",
+        service_outcome(ping), service_outcome(capture));
     return 1;
   }
 

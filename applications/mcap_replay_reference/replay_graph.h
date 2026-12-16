@@ -24,14 +24,14 @@
 #include <holoscan/core/operator_spec.hpp>
 #include <holoscan/core/temporal_contract.hpp>
 #include <holoscan/logger/logger.hpp>
+#include <holoscan/robotics/recording/mcap_replayer/compressed_video_builder.h>
+#include <holoscan/robotics/recording/mcap_replayer/mcap_replayer.h>
+#include <holoscan/robotics/schemas/image_schema/image_schema.h>
 #include <holoscan/sensor_io/image_metadata.hpp>
 #include <holoscan/time/realtime_clock.hpp>
 #include <holoscan/visualization/holoviz_op.hpp>
 
 #include "camera_info_cpu_schema_traits.h"
-#include "common/image_schema/image_schema.h"
-#include "common/mcap_replayer/compressed_video_builder.h"
-#include "common/mcap_replayer/mcap_replayer.h"
 #include "joint_state_cpu_schema_traits.h"
 #include "pose_cpu_schema_traits.h"
 #include "transform_cpu_schema_traits.h"

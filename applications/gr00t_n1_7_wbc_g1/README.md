@@ -138,8 +138,9 @@ input run separately. Sim transport and optional visualization also run separate
 
 The [UCX interface subgraph](../../operators/unitree_sim_ucx/unitree_sim_ucx_subgraph.h)
 encapsulates simulator transport, sensor pairing, and clock advancement. The
-[green-context helper](green_context.cc) configures WBC GPU isolation. Mock sources and
-command validation live in [mock/mock_operators.cc](mock/mock_operators.cc).
+[green-context helper](../../common/green_context/green_context.cc) configures WBC GPU isolation.
+Holoscan SDK’s `LateShutdownSignals` handles termination.
+Mock sources and command validation live in [mock/mock_operators.cc](mock/mock_operators.cc).
 
 ## Run
 
@@ -213,8 +214,7 @@ for details.
 Start the apple scene in terminal 1:
 
 ```bash
-./isaac_sim run --scene operators/unitree_g1/assets/g1_static_apple_ucx.usda \
-  -- --substeps 4
+./isaac_sim run --scene operators/unitree_g1/assets/g1_static_apple_ucx.usda
 ```
 
 Start the controller in terminal 2:
@@ -308,7 +308,7 @@ compatible exports without overwriting the build-managed cached models.
 | Action interval | 0.02 seconds | Approximately 1/30 second |
 | State groups | Waist, arms and hands | Legs, waist, arms and hands |
 | Action decoding | Absolute actions without arm reference inputs | Arm reference inputs from state preprocessing |
-| Cached model | `nvidia/GN1x-Tuned-Arena-G1-Static-PickNPlace` at `7f78bebf1a90131e7304beacfcd47eb27bad16ab`, `exports/g1-static-apple-b1-480x640/onnx/leapp-0.5.2` | `nvidia/GR00T-N1.7-ApplePnP-V1` at `90caf594a5f1ce32e114103d6debf3ffabdb802d` |
+| Cached model | [Arena G1 static-apple ONNX export](https://huggingface.co/nvidia/GN1x-Tuned-Arena-G1-Static-PickNPlace/tree/7f78bebf1a90131e7304beacfcd47eb27bad16ab/exports/g1-static-apple-b1-480x640/onnx/leapp-0.5.2) at `7f78bebf1a90131e7304beacfcd47eb27bad16ab` | [G1 ApplePnP ONNX bundle](https://huggingface.co/nvidia/GR00T-N1.7-ApplePnP-V1/tree/90caf594a5f1ce32e114103d6debf3ffabdb802d) at `90caf594a5f1ce32e114103d6debf3ffabdb802d` |
 
 Both profiles use a 640 × 480 RGB ego-view image, 43 robot joints and five ONNX
 stages: video preprocessing, state preprocessing, backbone, action head and action
@@ -318,8 +318,10 @@ locomotion; WBC uses the configured static velocity or teleop input.
 
 Compatibility includes tensor names, shapes and dtypes, image preprocessing,
 normalization, state and action joint order, position/effort semantics, and action
-timing. State and action hand orders differ: compare `state_output_spec` and
-`input_spec` separately. Export metadata documents these semantics but is not
+timing. The physical profile uses different hand joint orders for state and
+action. The Arena simulation profile uses index, middle, then thumb for both.
+For either profile, compare `state_output_spec` and `input_spec` separately
+against the checkpoint. Export metadata documents these semantics but is not
 imported automatically. Matching filenames, joint counts or horizons is insufficient.
 Differences may require model binding or application configuration changes.
 Custom operators are needed when the existing operators cannot express the
@@ -564,7 +566,7 @@ owns transport and sensor pairing; [sim/main.cc](sim/main.cc) wires it to the co
 and inference operators. The handler forwards every WBC command, including before
 GR00T N produces its first action.
 
-- Physics runs at 200 Hz; `--substeps 4` gives 50 Hz control.
+- The scene defaults to 200 Hz physics and 50 Hz control.
 - Dedicated UCX time messages advance the graph's `SyntheticClock`. State and image messages
   retain their upstream simulation capture timestamps.
 - WBC uses exact timestamp alignment between joint-state and IMU messages, with a

@@ -121,6 +121,9 @@ endfunction()
 #     When LIB_${NAME} is ON, LIB_${dep} is forced ON for each dependency.
 #     Libraries with DEPENDS must be listed BEFORE their dependencies in
 #     CMakeLists.txt so the flags are set before the dependency is processed.
+#   SOURCE_DIR: Canonical source directory. Use this when the target definition
+#     does not live in common/${NAME}. Build files go in a ${NAME} subdirectory
+#     of the calling directory's binary directory.
 #
 # Creates:
 #   LIB_${NAME}: CMake option to enable/disable this library (defaults to BUILD_ALL)
@@ -129,7 +132,7 @@ endfunction()
 #   add_isaac_common(mcap DEPENDS foxglove)
 #   add_isaac_common(foxglove)
 function(add_isaac_common NAME)
-  cmake_parse_arguments(ARG "" "" "DEPENDS" ${ARGN})
+  cmake_parse_arguments(ARG "" "SOURCE_DIR" "DEPENDS" ${ARGN})
   set(libname "LIB_${NAME}")
 
   option(${libname} "Build the ${NAME} common library" ${BUILD_ALL})
@@ -146,7 +149,11 @@ function(add_isaac_common NAME)
 
   if(${libname})
     message(STATUS "Building common library: ${NAME}")
-    add_subdirectory(${NAME})
+    if(ARG_SOURCE_DIR)
+      add_subdirectory("${ARG_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/${NAME}")
+    else()
+      add_subdirectory(${NAME})
+    endif()
   else()
     message(STATUS "Skipping common library: ${NAME}")
   endif()

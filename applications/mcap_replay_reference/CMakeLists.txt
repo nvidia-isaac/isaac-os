@@ -9,12 +9,12 @@ target_include_directories(mcap_replay_reference PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(mcap_replay_reference
   PRIVATE
     holoscan::core
+    holoscan::robotics::mcap_replayer
+    holoscan::robotics::schemas::camera_info
+    holoscan::robotics::schemas::geometry
+    holoscan::robotics::schemas::image
+    holoscan::robotics::schemas::joint
     holoscan::visualization::op_holoviz
-    isaac::common::camera_info_cpu_messages
-    isaac::common::geometry_cpu_messages
-    isaac::common::image_schema
-    isaac::common::joint_cpu_messages
-    isaac::common::mcap_replayer
     # main.cc opens an mcap reader of its own to read how many messages the recording holds, so
     # it can stop after one pass. mcap_replayer propagates mcap's headers to its consumers but
     # deliberately not its library, so this executable links it for itself.

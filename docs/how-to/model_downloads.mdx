@@ -12,12 +12,16 @@ to share the resource cache across clones and worktrees, and to download an
 application's models before building it.
 </Note>
 
+<llms-only>
+Before doing this task, read [For agents](/isaac-os/for-agents).
+Find whether the task needs model downloads, a shared cache, or both in the conversation
+and the user's project.
+</llms-only>
+
 <llms-ignore>
 <Prompt title="✨ Agent prompt: Manage model downloads" hidePrompt actions={["cursor"]}>
-Find in our conversation and project if I need model downloads, a shared cache,
-or both. Ask me for missing details.
-Follow [Manage model downloads](/isaac-os/how-to/model-downloads). Check the cache
-paths. If you download models, verify that the required files are available.
+Read [For agents](/isaac-os/for-agents) then follow
+[Manage model downloads](/isaac-os/how-to/model-downloads).
 </Prompt>
 </llms-ignore>
 

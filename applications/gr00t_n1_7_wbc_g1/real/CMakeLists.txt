@@ -15,14 +15,13 @@ target_link_libraries(real_gr00t_n1_7_wbc_g1
     holoscan::config_io
     holoscan::core
     holoscan::params
-    isaac::applications::gr00t_n1_7_wbc_g1::green_context
-    isaac::applications::gr00t_n1_7_wbc_g1::shutdown_signals
+    isaac::common::green_context
     isaac::operators::agile_wbc
     isaac::operators::g1_low_level::joint_command_publisher
     isaac::operators::g1_low_level::joint_state_subscriber
     isaac::operators::gr00t_action_handler
     isaac::operators::gr00t_n1_7
-    isaac::operators::joint_command_combiner
+    isaac::operators::joint_layout
     isaac::operators::start_up
     isaac::operators::teleop_twist_command
     isaac::operators::v4l2_camera

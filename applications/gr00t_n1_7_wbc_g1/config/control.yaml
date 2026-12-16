@@ -112,7 +112,7 @@ gr00t_n1_7:
     # The checkpoint uses a different joint order for hand actions. Keep these lists explicit.
     left_arm: *g1_left_arm
     right_arm: *g1_right_arm
-    left_hand: &g1_left_hand_action
+    left_hand: &g1_left_hand_index_middle_thumb
       - left_hand_index_0_joint
       - left_hand_index_1_joint
       - left_hand_middle_0_joint
@@ -120,7 +120,7 @@ gr00t_n1_7:
       - left_hand_thumb_0_joint
       - left_hand_thumb_1_joint
       - left_hand_thumb_2_joint
-    right_hand: &g1_right_hand_action
+    right_hand: &g1_right_hand_index_middle_thumb
       - right_hand_index_0_joint
       - right_hand_index_1_joint
       - right_hand_middle_0_joint
@@ -365,6 +365,7 @@ sim:
       left_arm: *g1_left_arm
       right_arm: *g1_right_arm
       left_hand: *g1_left_hand_state
+      # The exported hand observation and action channels have different orders.
       right_hand: *g1_right_hand_state
     view_name: ego_view
     crop_height: 480
@@ -375,8 +376,8 @@ sim:
     input_spec:
       left_arm: *g1_left_arm
       right_arm: *g1_right_arm
-      left_hand: *g1_left_hand_action
-      right_hand: *g1_right_hand_action
+      left_hand: *g1_left_hand_index_middle_thumb
+      right_hand: *g1_right_hand_index_middle_thumb
       waist: *g1_waist
     kp:
       left_arm: [40.0]

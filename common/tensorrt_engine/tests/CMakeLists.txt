@@ -16,4 +16,4 @@ target_link_libraries(tensorrt_engine_test
     isaac::common::tensorrt_engine
 )
 add_test(NAME tensorrt_engine_test COMMAND tensorrt_engine_test)
-set_tests_properties(tensorrt_engine_test PROPERTIES LABELS "cpp;common")
+set_tests_properties(tensorrt_engine_test PROPERTIES LABELS "cpp;common;gpu")

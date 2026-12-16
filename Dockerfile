@@ -7,7 +7,7 @@
 # Versions
 ############################################################
 ARG CUDA_MAJOR=13
-ARG HOLOSCAN_VERSION=5.0.0
+ARG HOLOSCAN_VERSION=5.1.0
 
 ############################################################
 # Base image
@@ -316,8 +316,11 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked,id=${APT_CACHE_ID} \
     --mount=type=cache,target=/var/lib/apt,sharing=locked,id=${APT_LIB_ID} \
     apt-get update \
     && apt-get install -y --no-install-recommends \
+        libbpf-dev \
         libevdev-dev \
+        libibverbs-dev \
         liblz4-dev \
+        libxdp-dev \
         nlohmann-json3-dev \
         xvfb
 

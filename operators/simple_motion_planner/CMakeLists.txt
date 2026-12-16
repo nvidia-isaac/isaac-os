@@ -14,7 +14,7 @@ target_include_directories(simple_motion_planner_op
 target_link_libraries(simple_motion_planner_op
   PUBLIC
     holoscan::core
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
     isaac::common::so101_cpu_messages
 )
 

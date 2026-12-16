@@ -11,19 +11,23 @@ from the finished file or live while the app runs. To feed a recording back into
 [Replay a recording into a graph](/isaac-os/how-to/replay-a-recording-into-a-graph).
 </Note>
 
+<llms-only>
+Before doing this task, read [For agents](/isaac-os/for-agents).
+Find the graph or recording, topics, and whether inspection should be live or recorded
+in the conversation and the user's project. If you make a recording, verify that the
+file is finalized.
+</llms-only>
+
 <llms-ignore>
 <Prompt title="✨ Agent prompt: Record data and view it in Foxglove" hidePrompt actions={["cursor"]}>
-Find the graph or recording, the topics, and if I want live or recorded inspection
-in our conversation and project. Ask me for missing details.
-Follow [Record data and view it in Foxglove](/isaac-os/how-to/record-and-inspect-data-with-mcap-and-foxglove).
-Verify that the selected topics show in Foxglove. If you make a recording, verify
-that the file is finalized.
+Read [For agents](/isaac-os/for-agents) then follow
+[Record data and view it in Foxglove](/isaac-os/how-to/record-and-inspect-data-with-mcap-and-foxglove).
 </Prompt>
 </llms-ignore>
 
 ## Before you start
 
-- You have a C++ Holoscan graph, with the `isaac::common::mcap_logger` library available to your
+- You have a C++ Holoscan graph, with the `holoscan::robotics::mcap_logger` library available to your
   build. Inside the Isaac OS repository, [Build and run](/isaac-os/how-to/build-and-run) covers
   this. From your own project, see
   [Integrate in your project](/isaac-os/how-to/integrate-in-your-project).
@@ -127,6 +131,7 @@ For persistent custom output, set `--output-path` to a bind-mounted container di
 1. Open Foxglove and choose **Open local file**, then select the `.mcap` file.
 2. Add a **Raw Messages** panel and pick a topic to inspect its fields. Add a **Plot** panel
    and use a message path to chart a value, in the form `/<topic>.<field>[<index>]`.
+3. Confirm that each selected topic appears in Foxglove and its messages can be inspected.
 
 The topic list shows the names you passed to `attach<T>()`. The reference app's recording has
 `sine_joint_state`, so there you can plot `/sine_joint_state.position[0]`. Those topics exist
@@ -185,6 +190,8 @@ If Foxglove runs on another machine, forward the port, then connect Foxglove to
 ssh -L 8765:localhost:8765 <user>@<host>
 ```
 
+Confirm that each selected topic appears in Foxglove and its messages can be inspected.
+
 The server authenticates no client and encrypts nothing. Keep the default loopback address
 unless you have read the Foxglove live streaming section of `SECURITY.md`; binding
 `websocket_host` to `0.0.0.0` lets anyone who can reach the port read every topic.
@@ -200,7 +207,7 @@ Image topics use the tensor-schema `attach<T>()` overload, which takes a contrac
 the frame size. `ImageTensorFieldContract` computes the bound from the frame dimensions:
 
 ```cpp
-#include "common/image_schema/image_schema.h"
+#include <holoscan/robotics/schemas/image_schema/image_schema.h>
 
 logger_.attach<holoscan::schema::ImageT>(
     *this, "camera", camera->image_out,
@@ -282,7 +289,7 @@ changing file compression may help; see "Adjust file compression".
 
 ## Related
 
-- [Library README](../../common/mcap_logger/README.md):
+- [Library README](../../modules/robotics/src/recording/mcap_logger/README.md):
   every option, error behavior and the on-disk format.
 
 - [MCAP logger reference](/isaac-os/reference/applications/mcap-logger-reference): the runnable

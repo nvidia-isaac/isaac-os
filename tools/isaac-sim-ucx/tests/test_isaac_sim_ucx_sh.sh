@@ -103,6 +103,7 @@ if [[ "${1:-}" == "nlist" ]]; then
     exit 0
 fi
 if [[ "${1:-}" == "-f" && "${3:-}" == "nmerge" ]]; then
+    cat >/dev/null
     exit 0
 fi
 echo "unexpected xauth command: $*" >&2

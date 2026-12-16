@@ -58,8 +58,8 @@ version-specific lookup. Other exposed commands include `create`, `install`,
 `lint`, `package` and `setup`; their generic availability does not establish
 a validated Isaac OS external packaging workflow.
 
-See the [upstream CLI reference](https://github.com/nvidia-holoscan/holoscan-cli/blob/v5.0.0/CLI_REFERENCE.md)
-for the full command contract of the pinned Holoscan CLI 5.0.0.
+See the [upstream CLI reference](https://github.com/nvidia-holoscan/holoscan-cli/blob/v5.1.0/CLI_REFERENCE.md)
+for the full command contract of the pinned Holoscan CLI 5.1.0.
 
 ## Applications and mode names
 
@@ -111,7 +111,8 @@ Tips:
 ## Wrapper defaults
 
 The image default is `isaac_os_build:latest`; the repository is mounted at
-`/workspace/isaac_os`. The wrapper defaults to Holoscan SDK `5.0.0`.
+`/workspace/isaac_os`. The wrapper defaults to Holoscan SDK `5.1.0`.
+The [Dockerfile](../../Dockerfile) selects the SDK base image for container builds.
 `ISAAC_OS_EXTRA_DOCKER_BUILD_ARGS` and
 `ISAAC_OS_EXTRA_DOCKER_RUN_ARGS` extend the wrapper's arguments.
 Application metadata controls executable and working directory.

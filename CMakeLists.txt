@@ -41,6 +41,8 @@ isaac_set(ISAAC_BUILD_TESTS DEFAULT ON DESCRIPTION "Build tests")
 # When ON, all APP_*, OP_*, LIB_*, EXT_* options default to ON.
 isaac_set(BUILD_ALL DEFAULT OFF DESCRIPTION "Build all applications, operators, and common libraries")
 
+option(ISAAC_BUILD_ROBOTICS_MODULE "Build and install the complete selected robotics components" OFF)
+
 # NVIDIA Video Codec SDK build option
 include(isaac_check_nvenc)
 isaac_check_nvenc(SYSTEM_HAS_NVENC)
@@ -72,7 +74,17 @@ if(ISAAC_BUILD_TESTS)
 endif()
 
 # Keep the dependency-propagation order explicit.
-add_subdirectory(messages)
+# Wire schemas are defined in the robotics module. This binary directory stays
+# distinct so the optional module package can add the same sources later.
+add_subdirectory(modules/robotics/src/schemas/wire "${PROJECT_BINARY_DIR}/messages")
 add_subdirectory(applications)
 add_subdirectory(operators)
 add_subdirectory(common)
+# Resolve module-owned LIB_* selections after applications, operators, and common
+# libraries have enabled their dependencies. This entry adds no package defaults.
+add_subdirectory(modules/robotics/isaac_os)
+
+# Package only complete components; the source entry may select individual schema targets.
+if(ISAAC_BUILD_ROBOTICS_MODULE)
+  add_subdirectory(modules/robotics)
+endif()

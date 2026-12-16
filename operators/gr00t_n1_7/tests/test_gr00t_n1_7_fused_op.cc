@@ -5,19 +5,25 @@
 
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
 #include <map>
 #include <optional>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <holoscan/config/codec.hpp>
 #include <holoscan/memory/tensor_storage.hpp>
 
+#include "common/tensorrt_engine/tensorrt_engine.h"
 #include "operators/gr00t_n1_7/gr00t_n1_7_fused_op.h"
+#include "operators/gr00t_n1_7/gr00t_n1_7_model_config_codec.h"
 
 namespace isaac::os::ops {
 namespace {
@@ -45,6 +51,26 @@ Gr00tN17Params valid_params() {
 
 TEST(Gr00tN17Params, AcceptsConsistentConfiguration) {
   EXPECT_TRUE(validate_gr00t_n17_params(valid_params()));
+}
+
+TEST(Gr00tN17Params, RejectsDuplicateStateOrderDespiteMatchingDimensions) {
+  auto params = valid_params();
+  params.sdk_joint_order.push_back("joint_0");
+  ++params.inference.num_joints;
+  const auto result = validate_gr00t_n17_params(params);
+  ASSERT_FALSE(result);
+  EXPECT_NE(result.error().message.find("state"), std::string::npos);
+  EXPECT_NE(result.error().message.find("joint_0"), std::string::npos);
+}
+
+TEST(Gr00tN17Params, RejectsDuplicateActionOrderDespiteMatchingDimensions) {
+  auto params = valid_params();
+  params.joint_order.push_back("joint_0");
+  ++params.num_motors;
+  const auto result = validate_gr00t_n17_params(params);
+  ASSERT_FALSE(result);
+  EXPECT_NE(result.error().message.find("action"), std::string::npos);
+  EXPECT_NE(result.error().message.find("joint_0"), std::string::npos);
 }
 
 TEST(Gr00tN17Params, RejectsMissingModelsAndInconsistentJointConfiguration) {
@@ -79,29 +105,47 @@ TEST(Gr00tN17Params, RejectsInvalidDimensionsRateAndGains) {
   EXPECT_FALSE(validate_gr00t_n17_params(params));
 }
 
-TEST(Gr00tN17Params, RejectsPeriodsThatCannotBeRepresentedInNanoseconds) {
-  for (const double period : {1e-10, std::numeric_limits<double>::max()}) {
-    auto params = valid_params();
-    params.align_observations = true;
+TEST(Gr00tN17Params, ChecksNanosecondPeriodBounds) {
+  auto params = valid_params();
+  params.align_observations = true;
+  constexpr double minimum = std::chrono::duration<double>{std::chrono::nanoseconds{1}}.count();
+  constexpr double limit = std::chrono::duration<double>{std::chrono::nanoseconds::max()}.count();
+  for (const double period : {minimum, std::nextafter(limit, 0.0)}) {
     params.inference_period = period;
-    EXPECT_FALSE(validate_gr00t_n17_params(params));
+    EXPECT_TRUE(validate_gr00t_n17_params(params)) << period;
+  }
+  for (const double period :
+       {1e-10, std::nextafter(minimum, 0.0), limit, std::numeric_limits<double>::max()}) {
+    params.inference_period = period;
+    EXPECT_FALSE(validate_gr00t_n17_params(params)) << period;
   }
 }
 
 using namespace std::chrono_literals;
 
 std::vector<std::chrono::nanoseconds> selected_frames(
-    std::initializer_list<std::chrono::nanoseconds> capture_times) {
+    const std::initializer_list<std::chrono::nanoseconds> capture_times) {
   std::optional<std::int64_t> last_period;
   std::vector<std::chrono::nanoseconds> selected;
-  constexpr auto period_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(700ms).count();
+  constexpr auto period = 700ms;
   for (const auto capture_time : capture_times) {
-    if (select_gr00t_n17_frame(capture_time.count(), period_ns, last_period,
+    if (select_gr00t_n17_frame(capture_time, period, last_period,
                                /*defer_initial_interval=*/true)) {
       selected.push_back(capture_time);
     }
   }
   return selected;
+}
+
+TEST(Gr00tN17Cadence, HandlesTheLargestCaptureOffsetWithoutOverflow) {
+  std::optional<std::int64_t> last_period;
+  const auto latest = std::chrono::nanoseconds::max();
+  EXPECT_TRUE(select_gr00t_n17_frame(latest - 1ns, 1ns, last_period, false));
+  EXPECT_EQ(last_period, latest.count() - 1);
+  EXPECT_TRUE(select_gr00t_n17_frame(latest, 1ns, last_period, false));
+  EXPECT_EQ(last_period, latest.count());
+  EXPECT_FALSE(select_gr00t_n17_frame(latest, 1ns, last_period, false));
+  EXPECT_FALSE(select_gr00t_n17_frame(0ns, 1ns, last_period, false));
 }
 
 TEST(Gr00tN17Cadence, SelectsFirstMatchedFrameAcrossBoundariesWithoutDrift) {
@@ -128,13 +172,21 @@ TEST(Gr00tN17Cadence, WaitsForTheNextBoundaryWhenTheFirstPairArrivesLate) {
             (std::vector<std::chrono::nanoseconds>{2101ms, 2800ms}));
 }
 
+TEST(Gr00tN17Params, RejectsFrameTriggeringWithAlignedObservations) {
+  Gr00tN17Params params = valid_params();
+  params.trigger_camera = "ego_view";
+  EXPECT_TRUE(validate_gr00t_n17_params(params));
+  params.align_observations = true;
+  EXPECT_FALSE(validate_gr00t_n17_params(params));
+}
+
 std::vector<std::chrono::nanoseconds> selected_unaligned_frames(
-    std::initializer_list<std::chrono::nanoseconds> capture_times) {
+    const std::initializer_list<std::chrono::nanoseconds> capture_times) {
   std::optional<std::int64_t> last_period;
   std::vector<std::chrono::nanoseconds> selected;
-  constexpr auto period_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(200ms).count();
+  constexpr auto period = 200ms;
   for (const auto capture_time : capture_times) {
-    if (select_gr00t_n17_frame(capture_time.count(), period_ns, last_period,
+    if (select_gr00t_n17_frame(capture_time, period, last_period,
                                /*defer_initial_interval=*/false)) {
       selected.push_back(capture_time);
     }
@@ -165,32 +217,6 @@ TEST(Gr00tN17Cadence, RealAndMockIgnoreRepeatedOrOlderCaptureIntervals) {
             (std::vector<std::chrono::nanoseconds>{200ms, 400ms}));
 }
 
-TEST(Gr00tN17Output, BuildsJointMajorCpuChunkFromKnownHostBuffers) {
-  const std::array<float, 4> position{1.0F, 2.0F, 3.0F, 4.0F};
-  const std::array<float, 4> effort{-1.0F, -2.0F, -3.0F, -4.0F};
-  const std::array<float, 2> kp{10.0F, 20.0F};
-  const std::array<float, 2> kd{1.0F, 2.0F};
-
-  auto chunk = make_joint_command_chunk_cpu(position, effort, kp, kd, 2U, 2U, 123456789LL);
-
-  ASSERT_TRUE(chunk);
-  EXPECT_EQ(chunk->joint_count, 2U);
-  EXPECT_EQ(chunk->action_count, 2U);
-  EXPECT_EQ(chunk->position, std::vector<float>(position.begin(), position.end()));
-  EXPECT_EQ(chunk->effort, std::vector<float>(effort.begin(), effort.end()));
-  EXPECT_EQ(chunk->image_capture_time_ns, 123456789LL);
-  EXPECT_EQ(chunk->kp, std::vector<float>(kp.begin(), kp.end()));
-  EXPECT_EQ(chunk->kd, std::vector<float>(kd.begin(), kd.end()));
-}
-
-TEST(Gr00tN17Output, RejectsMismatchedHostBufferDimensions) {
-  const std::array<float, 3> position{1.0F, 2.0F, 3.0F};
-  const std::array<float, 4> effort{-1.0F, -2.0F, -3.0F, -4.0F};
-  const std::array<float, 2> gains{1.0F, 2.0F};
-
-  EXPECT_FALSE(make_joint_command_chunk_cpu(position, effort, gains, gains, 2U, 2U, 0));
-}
-
 TEST(Gr00tN17Input, AcceptsCpuJointStateAndPackedUint8Image) {
   Gr00tN17Params params = valid_params();
   isaac::JointStateCpuT state;
@@ -218,6 +244,51 @@ TEST(Gr00tN17Input, RejectsMissingJointsAndInvalidImageLayout) {
 
   state.position = {0.1F, 0.2F};
   EXPECT_FALSE(validate_gr00t_n17_inputs(params, state, *image));
+}
+
+TEST(Gr00tN17Cameras, FindsEachViewGivenAtConstruction) {
+  Gr00tN17FusedOp op{{"ego_view", "wrist_left", "wrist_right"}};
+  EXPECT_NE(&op.camera("ego_view"), &op.camera("wrist_left"));
+  EXPECT_NE(&op.camera("wrist_left"), &op.camera("wrist_right"));
+  EXPECT_EQ(&op.camera("ego_view"), &op.image);
+  EXPECT_THROW(static_cast<void>(op.camera("head")), std::invalid_argument);
+}
+
+TEST(Gr00tN17Cameras, RejectsMissingDuplicateAndUnnamedViews) {
+  EXPECT_THROW(Gr00tN17FusedOp{std::vector<std::string>{}}, std::invalid_argument);
+  EXPECT_THROW((Gr00tN17FusedOp{{"ego_view", "ego_view"}}), std::invalid_argument);
+  EXPECT_THROW((Gr00tN17FusedOp{{"ego_view", ""}}), std::invalid_argument);
+}
+
+TEST(Gr00tN17ModelConfig, DefaultsToFp32AndDecodesNamedPrecisions) {
+  using holoscan::config::ConfigObjectEntry;
+  using holoscan::config::ConfigValue;
+  const auto decode = [](std::optional<std::string_view> precision) {
+    std::vector<ConfigObjectEntry> fields{
+        {"path", ConfigValue::string("model.onnx")},
+        {"inputs", ConfigValue::object({})},
+        {"outputs", ConfigValue::object({})},
+    };
+    if (precision) fields.push_back({"precision", ConfigValue::string(*precision)});
+    return holoscan::config::try_decode_config<Gr00tN17Model>(ConfigValue::object(fields).view());
+  };
+
+  const auto default_model = decode(std::nullopt);
+  ASSERT_TRUE(default_model);
+  EXPECT_EQ(default_model->precision, isaac::TensorRTPrecision::kFp32);
+  const auto fp32 = decode("fp32");
+  ASSERT_TRUE(fp32);
+  EXPECT_EQ(fp32->precision, isaac::TensorRTPrecision::kFp32);
+  const auto bf16 = decode("bf16");
+  ASSERT_TRUE(bf16);
+  EXPECT_EQ(bf16->precision, isaac::TensorRTPrecision::kBf16);
+  EXPECT_FALSE(decode("fp16"));
+
+  const auto encoded = holoscan::config::try_encode_config(bf16->precision);
+  ASSERT_TRUE(encoded);
+  const auto name = encoded->view().try_as_string();
+  ASSERT_TRUE(name);
+  EXPECT_EQ(*name, "bf16");
 }
 
 }  // namespace

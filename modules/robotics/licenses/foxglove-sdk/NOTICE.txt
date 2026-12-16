@@ -1,0 +1,6 @@
+Foxglove SDK 0.14.3
+https://github.com/foxglove/foxglove-sdk/tree/sdk/v0.14.3
+
+The C++ release archive omits the upstream MIT license. The accompanying
+license.txt is copied without changes from:
+https://github.com/foxglove/foxglove-sdk/blob/sdk/v0.14.3/LICENSE

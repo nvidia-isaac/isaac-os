@@ -12,6 +12,12 @@ metadata:
 
 # Optimize an Application
 
+> The links in this skill are paths in an Isaac OS checkout. Without a checkout, find
+> docs pages in [llms.txt](https://docs.nvidia.com/isaac-os/llms.txt) for your Isaac OS
+> version, and other files in the
+> [source repository](https://github.com/nvidia-isaac/isaac-os) at your tag or commit.
+> If your version is not in `llms.txt`, read `docs/` in the source repository.
+
 Read [Optimize an Application](../../docs/how-to/optimize_an_application.mdx)
 for the optimization techniques and Holoscan examples. Keep that guide as the
 canonical source; check the application's pinned SDK version before adapting APIs.
@@ -38,11 +44,3 @@ including competing work. Check the requested timing metric alongside output
 rates, freshness, and correctness. Report the evidence, configuration, and any
 validation that could not be performed; do not present an observed maximum as a
 worst-case guarantee.
-
-## Links
-
-The links in this skill are paths in an Isaac OS checkout. Without a checkout, find
-docs pages in [llms.txt](https://docs.nvidia.com/isaac-os/llms.txt) for your Isaac OS
-version, and other files in the
-[source repository](https://github.com/nvidia-isaac/isaac-os) at your tag or commit.
-If your version is not in `llms.txt`, read `docs/` in the source repository.

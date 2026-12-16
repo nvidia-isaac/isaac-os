@@ -3,6 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#include "Logger.h"
+#include <Logger.h>
 
 simplelogger::Logger* logger = simplelogger::LoggerFactory::CreateConsoleLogger();

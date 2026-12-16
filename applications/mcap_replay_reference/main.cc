@@ -19,11 +19,11 @@
 #include <string_view>
 #include <thread>
 
-#include "holoscan/core/compile.hpp"
-#include "holoscan/core/diagnostic.hpp"
-#include "holoscan/core/run.hpp"
+#include <holoscan/core/compile.hpp>
+#include <holoscan/core/diagnostic.hpp>
+#include <holoscan/core/run.hpp>
+#include <holoscan/robotics/recording/mcap_replayer/replay_stats.h>
 
-#include "common/mcap_replayer/replay_stats.h"
 #include "replay_graph.h"
 
 namespace isaac::os::mcap_replay_reference {
@@ -114,7 +114,8 @@ const char* reason_replay_gave_up(const isaac::os::mcap_replayer::ReplayStats& s
   return stats.read_failed() ? kReadFailed : nullptr;
 }
 
-// Set by handle_sigint. A looping replay never ends on its own, so Ctrl+C ends it. A
+// Set by handle_stop_signal. A looping replay never ends on its own, so Ctrl+C (SIGINT) or SIGTERM,
+// which is what `timeout`, `docker stop` and most process managers send, ends it. A
 // function-local static, not a global, and first used before the handler is installed so it is
 // already constructed when a signal arrives.
 std::atomic<bool>& interrupted() {
@@ -122,18 +123,19 @@ std::atomic<bool>& interrupted() {
   return flag;
 }
 
-void handle_sigint(int /*signal*/) { interrupted().store(true); }
+void handle_stop_signal(int /*signal*/) { interrupted().store(true); }
 
 // A wait ends with nothing when the run is done, or with the reason it cannot be: the replayer
 // gave up, or the graph stopped on its own. Nothing in this graph ends by itself, so a graph that
 // has stopped failed.
 using Failure = const char*;
 
-// Waits for Ctrl+C. A looping replay has no end of its own.
+// Waits for Ctrl+C or SIGTERM. A looping replay has no end of its own.
 Failure wait_until_interrupted(const isaac::os::mcap_replayer::McapReplayer& replayer,
                                const holoscan::RunSession& run_session) {
   interrupted();  // constructed here, not inside the handler
-  std::signal(SIGINT, handle_sigint);
+  std::signal(SIGINT, handle_stop_signal);
+  std::signal(SIGTERM, handle_stop_signal);
   while (!interrupted().load()) {
     if (const Failure reason = reason_replay_gave_up(replayer.stats())) {
       return reason;

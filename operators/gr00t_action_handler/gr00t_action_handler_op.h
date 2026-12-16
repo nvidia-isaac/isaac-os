@@ -6,6 +6,7 @@
 #ifndef ISAAC_OS_OPERATORS_GR00T_ACTION_HANDLER_GR00T_ACTION_HANDLER_OP_H
 #define ISAAC_OS_OPERATORS_GR00T_ACTION_HANDLER_GR00T_ACTION_HANDLER_OP_H
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -24,6 +25,8 @@ namespace isaac::os::ops {
 
 struct Gr00tActionHandlerParams {
   double action_interval_s{0.0333333};
+  /// Handover blend duration in policy action intervals (action_interval_s), not control ticks.
+  /// Fractional values are allowed; zero disables blending.
   double handover_blend_steps{0.0};
   bool feedforward_torque{true};
 };
@@ -49,10 +52,15 @@ class Gr00tActionHandlerOp final : public holoscan::Operator<Gr00tActionHandlerP
   holoscan::Output<isaac::JointCommandCpuT> forwarded_control_command;
 
  private:
+  void accept_chunk(isaac::JointCommandChunkCpuT&& chunk, const std::chrono::nanoseconds now_time);
+  isaac::JointCommandCpuT select_command(const std::chrono::nanoseconds now_time,
+                                         const bool chunk_accepted);
+
   isaac::JointCommandChunkCpuT latest_chunk_;
-  std::int64_t action_interval_ns_{};
-  std::int64_t latest_image_time_ns_{};
-  std::int64_t last_command_time_ns_{};
+  std::chrono::nanoseconds action_interval_{};
+  // Nanosecond offsets in the graph clock domain, not host steady-clock points.
+  std::chrono::nanoseconds latest_image_time_{};
+  std::chrono::nanoseconds last_command_time_{};
   std::vector<float> last_position_;
   std::vector<float> handover_offset_;
   double handover_start_step_{};

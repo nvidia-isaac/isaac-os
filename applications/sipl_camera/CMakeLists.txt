@@ -17,8 +17,9 @@ target_link_libraries(sipl_camera
   PRIVATE
     CLI11::CLI11
     holoscan::core
-    holoscan::visualization::op_holoviz
+    holoscan::sensor_io
     holoscan::sipl_capture_op
+    holoscan::visualization::op_holoviz
 )
 
 if(ISAAC_BUILD_TESTS)

@@ -16,14 +16,18 @@ The steps focus on joint I/O. [Sensor I/O](#add-sensor-io) instructions will com
 
 </Note>
 
+<llms-only>
+Before doing this task, read [For agents](/isaac-os/for-agents).
+Find the robot, target hardware or simulator, and SDK or assets in the conversation and
+the user's project. Check I/O without motion before preparing a bounded-motion test within the
+robot's commissioning limits. If the context does not establish whether to use a ROS 2
+driver or native Isaac OS operators, explain the tradeoffs and ask the user to choose.
+</llms-only>
+
 <llms-ignore>
 <Prompt title="✨ Agent prompt: Add robot joint I/O" hidePrompt actions={["cursor"]}>
-Find my robot, its target hardware or simulator, and its SDK or assets in our
-conversation and project. Ask me for missing details.
-Follow [Add a robot embodiment](/isaac-os/how-to/add-a-robot-embodiment) to add
-joint state and command I/O. Check the transport, joint mapping and conversions
-without motion. Then prepare a bounded-motion test that uses the robot's
-commissioning limits.
+Read [For agents](/isaac-os/for-agents) then follow
+[Add a robot embodiment](/isaac-os/how-to/add-a-robot-embodiment).
 </Prompt>
 </llms-ignore>
 
@@ -42,7 +46,7 @@ focus on configuring or implementing the following operators for the robot:
 
 For the typed messages exchanged in this graph, we recommend to use
 `isaac::JointStateCpuT` and `isaac::JointCommandCpuT` from the
-[CPU joint schemas](../../common/joint_cpu_messages):
+[CPU joint schemas](../../modules/robotics/schemas/joint):
 
 ```mermaid
 flowchart LR
@@ -108,11 +112,11 @@ then gather what is missing:
 | Real robot       | Vendor SDK or documented device protocol, state/command examples, connection setup, and commissioning instructions                                                                                                                                          |
 
 
-Check each resource's model variant, versions, license, and interfaces.
+Check each resource's model variant, versions, license, and interfaces. For a direct
+connection that is more Isaac OS-native, use the vendor SDK or documented protocol.
 If an existing ROS 2 driver provides the state, commands, and timing you need,
-you can [bridge its messages into your graph](/isaac-os/how-to/connect-a-ros-2-graph)
-rather than writing new SDK I/O operators. For a direct connection, use the vendor
-SDK or documented protocol.
+you could [bridge its messages into your graph](/isaac-os/how-to/connect-a-ros-2-graph)
+rather than writing new SDK I/O operators.
 
 If you cannot find a compatible vendor simulator, explore Isaac Sim. For missing SDK access or
 undocumented control behavior, ask the vendor before attempting hardware control.

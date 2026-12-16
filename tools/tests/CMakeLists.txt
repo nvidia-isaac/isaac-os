@@ -9,3 +9,10 @@ set_tests_properties(host_preflight_test PROPERTIES
   LABELS "tools;python"
   TIMEOUT 30
 )
+
+add_test(NAME yocto_benchmark_test
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_yocto_benchmark.py")
+set_tests_properties(yocto_benchmark_test PROPERTIES
+  LABELS "tools;python"
+  TIMEOUT 60
+)

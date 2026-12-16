@@ -9,22 +9,33 @@ SPDX-License-Identifier: Apache-2.0
 Deploy GR00T N1.7 ONNX models with G1 whole-body control and observe an
 apple-to-plate task.
 
-As of Isaac OS v0.11, only the bundled GR00T N1.7 models are supported. Other
-GR00T exports, including your own LEAPP exports, are not supported yet.
 </Note>
 
-Each path uses the bundled ONNX models for its deployment profile, which the build
-downloads. You do not need to export a checkpoint. Isaac OS loads ONNX models using
-its own YAML configuration; it does not ingest LEAPP metadata.
+Start with the ONNX bundle downloaded by the Isaac OS build, or supply a bundle
+that matches the selected model contract. Isaac OS loads the five models through
+its own model YAML. For training and checkpoint export, use the
+[GR00T E2E Reference Workflow](https://nvidia-isaac.github.io/GR00T-E2E-Reference-Workflow/real-robot-workflow/real-leapp-export.html).
+[Export your checkpoint](/isaac-os/tutorials/gr00t-wbc/export) keeps a short set
+of Isaac OS export commands available here.
 
 | Tutorial | Starting artifact | Deployment |
 | --- | --- | --- |
-| [Simulation](/isaac-os/tutorials/gr00t-wbc/simulation) | Bundled static-apple ONNX models with a 40-step decoded action horizon | Supplied Isaac Sim apple scene on x86_64 |
-| [Real robot](/isaac-os/tutorials/gr00t-wbc/real-robot) | Bundled physical G1 ONNX models with a 16-step decoded action horizon | G1 with Dex3-1 hands and head camera, controlled from Thor |
+| [Simulation](/isaac-os/tutorials/gr00t-wbc/simulation) | Static-apple ONNX models with a 40-step decoded action horizon | Supplied Isaac Sim apple scene on x86_64 |
+| [Real robot](/isaac-os/tutorials/gr00t-wbc/real-robot) | Physical G1 ONNX models with a 16-step decoded action horizon | G1 with Dex3-1 hands and head camera, controlled from Thor |
 
-These are separate deployment paths with different exports. The simulation path
-uses the Isaac OS SIL scene; training and evaluation in Isaac Lab-Arena remain
-upstream. Success in SIL does not qualify a policy for the physical robot.
+The simulation path runs software-in-the-loop (SIL): the GR00T inference,
+action handling and whole-body control graph receives simulated sensor inputs
+and sends commands to Isaac Sim. The real-robot path runs the same control
+pipeline with physical sensor and actuator interfaces. We recommend running
+SIL before running on the real robot.
+
+The supplied profiles use different ONNX exports. Training and evaluation in
+Isaac Lab-Arena remain upstream. Choose the checkpoint and dataset for your
+target scene or physical setup.
+
+These tutorials target the documented model profiles. Other exports may need
+binding or configuration changes, or custom operators when their preprocessing,
+inference or action semantics cannot be expressed by the existing operators.
 
 For model compatibility, cached models and quick launch commands, see the
 [application reference](/isaac-os/reference/applications/gr00t-n1-7-wbc-g1#model-export-contract).

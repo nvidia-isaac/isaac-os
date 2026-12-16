@@ -15,10 +15,11 @@ target_link_libraries(agile_wbc_op
   PUBLIC
     CUDA::cudart
     holoscan::core
+    holoscan::robotics::schemas::geometry
+    holoscan::robotics::schemas::joint
     holoscan::sensor_io
+    isaac::common::quaternion
     isaac::common::tensorrt_engine
-    isaac::common::geometry_cpu_messages
-    isaac::common::joint_cpu_messages
     matx::matx
 )
 

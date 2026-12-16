@@ -17,6 +17,7 @@ import argparse
 from collections.abc import Callable
 from dataclasses import dataclass
 import logging
+import math
 import os
 from pathlib import Path
 import sys
@@ -59,6 +60,7 @@ class SimulationAppRuntime(Protocol):
 
 
 class AppUtilsRuntime(Protocol):
+    def is_playing(self) -> bool: ...
     def play(self) -> None: ...
     def pause(self) -> None: ...
     def stop(self) -> None: ...
@@ -125,12 +127,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         '--substeps',
         type=int,
-        default=1,
+        default=None,
         help=(
             'Physics substeps per control step. The ActionGraph (state publish / '
             'command apply) ticks once per control step, so control runs at '
-            'physics_rate / substeps. Default 1 (control == physics). The WBC apps '
-            'pass --substeps 4 to get 50 Hz control at 200 Hz physics.'
+            'physics_rate / substeps. If omitted, use the scene control rate '
+            '(G1: 50 Hz), or 1 when the scene does not declare a control rate.'
         ),
     )
     parser.add_argument('--headless', action='store_true', help='Run without a GUI window.')
@@ -150,7 +152,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args, _ = parser.parse_known_args(argv)
     if args.sim_dt is not None and args.sim_dt <= 0.0:
         parser.error('--sim-dt must be > 0')
-    if args.substeps < 1:
+    if args.substeps is not None and args.substeps < 1:
         parser.error('--substeps must be >= 1')
     return args
 
@@ -316,6 +318,74 @@ def _set_ucx_port(port: int) -> None:
             attr.Set(port)
 
 
+def _resolve_control_substeps(physics_dt: float, substeps: int | None) -> int:
+    """Resolve control decimation from the scene or an explicit override."""
+    # pylint: disable=import-outside-toplevel
+    import omni.usd
+
+    if substeps is not None and substeps < 1:
+        raise ValueError('The number of physics substeps must be at least 1.')
+
+    stage = omni.usd.get_context().get_stage()
+    control_rate = None
+    if stage is not None:
+        for prim in stage.Traverse():
+            rate_attr = prim.GetAttribute('isaac:controlRateHz')
+            if not rate_attr.IsValid():
+                continue
+            node_type = prim.GetAttribute('node:type')
+            if (
+                prim.GetName() != 'physics_control_gate'
+                or not node_type.IsValid()
+                or node_type.Get() != 'isaacsim.core.nodes.IsaacSimulationGate'
+                or not prim.GetAttribute('inputs:step').IsValid()
+            ):
+                raise ValueError(
+                    f'The scene control rate at {prim.GetPath()} requires a '
+                    'physics control gate with a configurable step count.'
+                )
+            try:
+                declared_rate = float(rate_attr.Get())
+            except (TypeError, ValueError) as error:
+                raise ValueError(
+                    f'The scene control rate at {prim.GetPath()} must be a finite, positive number.'
+                ) from error
+            if not math.isfinite(declared_rate) or declared_rate <= 0:
+                raise ValueError(
+                    f'The scene control rate at {prim.GetPath()} must be a finite, positive number.'
+                )
+            if control_rate is not None and not math.isclose(control_rate, declared_rate):
+                raise ValueError(
+                    'The scene declares conflicting control rates for its physics gates.'
+                )
+            control_rate = declared_rate
+
+    if control_rate is None:
+        return 1 if substeps is None else substeps
+    if not math.isfinite(physics_dt) or physics_dt <= 0:
+        raise ValueError(
+            'The physics timestep must be finite and positive to set the control rate.'
+        )
+    physics_rate = 1.0 / physics_dt
+    if substeps is not None:
+        actual_rate = physics_rate / substeps
+        if not math.isclose(actual_rate, control_rate, rel_tol=1e-6):
+            logger.warning(
+                'The explicit substep count sets control to %g Hz; the scene expects %g Hz.',
+                actual_rate,
+                control_rate,
+            )
+        return substeps
+
+    ratio = physics_rate / control_rate
+    if not math.isfinite(ratio) or ratio < 1 or not math.isclose(ratio, round(ratio), rel_tol=1e-6):
+        raise ValueError(
+            f'The physics rate ({physics_rate:g} Hz) must be a positive integer multiple '
+            f'of the scene control rate ({control_rate:g} Hz).'
+        )
+    return round(ratio)
+
+
 def _set_control_substeps(substeps: int) -> None:
     """Set control-rate decimation."""
     # pylint: disable=import-outside-toplevel
@@ -422,16 +492,19 @@ def run(  # pylint: disable=too-many-positional-arguments
     port: int,
     sim_dt: float | None,
     warmup: bool = False,
-    substeps: int = 1,
+    substeps: int | None = None,
 ) -> None:
     """Run Isaac Sim with a UCX listener or one-shot cache warmup."""
-    substeps = max(1, substeps)
     if scene_path is not None:
         _load_stage(runtime, scene_path)
-        _configure_stage(port, substeps)
     else:
         logger.info('No stage path provided; using Isaac Sim default stage.')
     physics_dt = _resolve_physics_dt(sim_dt)
+    substeps = _resolve_control_substeps(physics_dt, substeps)
+    if scene_path is not None:
+        _configure_stage(port, substeps)
+    else:
+        _set_control_substeps(substeps)
     _configure_physics(runtime, physics_dt, substeps)
 
     # Disable any /<robot>/ActionGraph until a UCX client connects.  Otherwise
@@ -484,9 +557,11 @@ def run(  # pylint: disable=too-many-positional-arguments
                 if not was_connected:
                     was_connected = True
                     _on_connect(runtime)
-                # Advance physics and render the camera.
                 try:
-                    runtime.simulation_manager.step(steps=substeps)
+                    # Manual physics steps bypass the timeline pause state.
+                    if runtime.app_utils.is_playing():
+                        runtime.simulation_manager.step(steps=substeps)
+                    # Render also processes UI events, including play and pause.
                     runtime.rendering_manager.render()
                 except Exception as exc:  # pylint: disable=broad-except
                     logger.warning('Simulation step error: %s - resetting.', exc)

@@ -19,6 +19,6 @@ target_link_libraries(tensorrt_engine
     TensorRT::nvonnxparser
 )
 
-if(BUILD_TESTING)
+if(ISAAC_BUILD_TESTS)
   add_subdirectory(tests)
 endif()

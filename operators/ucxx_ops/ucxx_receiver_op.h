@@ -15,9 +15,8 @@
 #include <utility>
 #include <vector>
 
-#include "flatbuffers/flatbuffers.h"
-#include "ucxx/api.h"
 #include <cuda_runtime.h>
+#include <flatbuffers/flatbuffers.h>
 #include <holoscan/core/errors.hpp>
 #include <holoscan/core/execution_context.hpp>
 #include <holoscan/core/lifecycle.hpp>
@@ -26,6 +25,7 @@
 #include <holoscan/core/readiness_source.hpp>
 #include <holoscan/core/temporal_contract.hpp>
 #include <holoscan/logger/logger.hpp>
+#include <ucxx/api.h>
 
 #include "operators/ucxx_ops/message_traits.h"
 #include "operators/ucxx_ops/ucxx_endpoint.h"

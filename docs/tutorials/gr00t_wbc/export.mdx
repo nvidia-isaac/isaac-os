@@ -1,0 +1,124 @@
+{/*
+SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0
+*/}
+
+# Export your checkpoint
+
+<Note>
+The [GR00T End-to-End Reference Workflow LEAPP guide](https://nvidia-isaac.github.io/GR00T-E2E-Reference-Workflow/real-robot-workflow/real-leapp-export.html)
+is the main source for exporting a trained checkpoint to ONNX. Use this page
+to turn a PyTorch checkpoint into a compatible ONNX bundle for Isaac OS.
+Skip export if you use the ONNX bundle downloaded by the Isaac OS build.
+</Note>
+
+A PyTorch checkpoint needs LEAPP export for both Isaac OS simulation and
+physical robot deployment. The reference workflow places the LEAPP guide under
+"Real-Robot Workflow."
+
+## Prepare the inputs
+
+Follow the [reference workflow](https://nvidia-isaac.github.io/GR00T-E2E-Reference-Workflow/)'s
+[simulation training](https://nvidia-isaac.github.io/GR00T-E2E-Reference-Workflow/how-to/fine-tune-gr00t.html)
+or [physical G1 training](https://nvidia-isaac.github.io/GR00T-E2E-Reference-Workflow/real-robot-workflow/real-fine-tuning-and-leapp.html)
+instructions, then use the resulting PyTorch checkpoint and its LeRobot
+training dataset as the export inputs.
+
+Choose a policy trained for your target scene or robot setup. The supplied
+Isaac OS simulation profile uses an Isaac Sim adaptation of the Galileo lab
+task and the
+[Arena G1 checkpoint](https://huggingface.co/nvidia/GN1x-Tuned-Arena-G1-Static-PickNPlace).
+The model card identifies the
+[Arena G1 dataset](https://huggingface.co/datasets/nvidia/Arena-G1-Static-PickNPlace-Task)
+as its training source. The reference workflow simulation uses a different
+scene, model, and dataset.
+
+The real G1 ONNX bundle is hosted in
+[`nvidia/GR00T-N1.7-ApplePnP-V1`](https://huggingface.co/nvidia/GR00T-N1.7-ApplePnP-V1/tree/90caf594a5f1ce32e114103d6debf3ffabdb802d).
+Isaac ROS uses the same repository, but the deployment stacks pin different
+exports. Use the version selected by the Isaac OS build. The exact cached
+ONNX profiles are listed in the
+[model contract](/isaac-os/reference/applications/gr00t-n1-7-wbc-g1#model-export-contract).
+
+## Request model access
+
+The exporter may download Cosmos processor and tokenizer files even when
+your GR00T checkpoint is local.
+
+Sign in to Hugging Face and request access to
+[`nvidia/Cosmos-Reason2-2B`](https://huggingface.co/nvidia/Cosmos-Reason2-2B).
+Accept the model's access conditions and wait until access is granted before
+setting up the exporter. Use the same account for the login below.
+
+## Export for Isaac OS
+
+Run on an x86_64 CUDA workstation, not on Thor. Follow the exporter's
+[environment prerequisites](https://github.com/nvidia-isaac/gr00t-leapp-export/tree/n17-export#installation),
+then use the `n17-export` branch:
+
+```bash
+git clone --branch n17-export --recurse-submodules \
+  https://github.com/nvidia-isaac/gr00t-leapp-export.git
+cd gr00t-leapp-export
+uv sync --frozen --python 3.10
+```
+
+In this export environment, log in with a
+[Hugging Face user access token](https://huggingface.co/docs/hub/security-tokens)
+from the approved account. The token must allow reading the Cosmos model.
+Verify the account and download its small configuration file to check access:
+
+```bash
+uv run --frozen hf auth login
+uv run --frozen hf auth whoami
+uv run --frozen hf download nvidia/Cosmos-Reason2-2B config.json --force-download
+```
+
+Confirm that `whoami` shows the approved account and the download succeeds
+before starting export. If `HF_TOKEN` is set, it overrides the saved login;
+check that it uses the same approved account and has the required read access.
+
+Set the input paths:
+
+```bash
+export CHECKPOINT_DIR=/absolute/path/to/checkpoint
+export DATASET_DIR=/absolute/path/to/lerobot-dataset
+```
+
+Set `JOINT_CONFIG` to a JSON file whose `state` and `action` groups list joint
+names in the training order. This file is needed for export; Isaac OS apps do
+not read it at runtime.
+
+- **Physical G1 using the reference workflow’s joint order:** set
+  `export JOINT_CONFIG="$PWD/export/data/g1_joints.json"`.
+- **Arena-based Isaac OS simulation profile:** use the exporter's
+  [simulation joint configuration](https://github.com/nvidia-isaac/gr00t-leapp-export/blob/n17-export/export/data/g1_sim_joints.json).
+  Set `export JOINT_CONFIG="$PWD/export/data/g1_sim_joints.json"`.
+  Its hand-state order differs from the physical configuration.
+- **Other training data:** supply a JSON file matching its state and action
+  ordering. Keep the deployment mapping consistent with it.
+
+The first dataset sample fixes the camera shape and language instruction.
+For the supplied static-apple simulation profile, set the task text in
+`$DATASET_DIR/meta/tasks.jsonl` to `move the apple to the plate`; keep its
+`task_index` unchanged. Export again if the instruction or camera shape changes.
+
+```bash
+uv run --frozen python export/export_with_leapp.py \
+  --model_path "$CHECKPOINT_DIR" \
+  --embodiment_tag new_embodiment \
+  --dataset_path "$DATASET_DIR" \
+  --joint_config "$JOINT_CONFIG" \
+  --output_name exported-gr00t \
+  --cuda-capturable
+```
+
+Wait for `Export completed: ./exported-gr00t`. Keep the five ONNX models and
+all external weight files together. Retain the LEAPP YAML for checking the
+export interfaces; Isaac OS uses its own model YAML at runtime. The branch
+adapts image preprocessing and model interfaces for TensorRT;
+`--cuda-capturable` bakes fixed prompt-mask computations into the backbone.
+
+Continue with [Simulation](/isaac-os/tutorials/gr00t-wbc/simulation) or
+[Real robot](/isaac-os/tutorials/gr00t-wbc/real-robot). Check the model contract
+before substituting an export with different interfaces or action semantics.

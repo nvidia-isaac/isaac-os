@@ -14,10 +14,10 @@ target_link_libraries(cuvslam_op
   PUBLIC
     cuvslam
     holoscan::core
+    holoscan::robotics::pose_tree
+    holoscan::robotics::schemas::camera_info
+    holoscan::robotics::schemas::geometry
     holoscan::sensor_io
-    isaac::common::camera_info_cpu_messages
-    isaac::common::geometry_cpu_messages
-    isaac::common::pose_tree
 )
 
 if(ISAAC_BUILD_TESTS)

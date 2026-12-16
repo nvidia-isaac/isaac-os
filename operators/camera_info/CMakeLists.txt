@@ -9,6 +9,6 @@ target_include_directories(camera_info_op PUBLIC ${PROJECT_SOURCE_DIR})
 target_link_libraries(camera_info_op
   PUBLIC
     holoscan::core
+    holoscan::robotics::schemas::camera_info
     holoscan::sensor_io
-    isaac::common::camera_info_cpu_messages
 )

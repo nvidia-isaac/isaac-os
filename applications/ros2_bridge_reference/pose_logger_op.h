@@ -12,14 +12,14 @@
 #include <holoscan/core/operator_spec.hpp>
 #include <holoscan/logger/logger.hpp>
 
-#include "pose_cpu_schema_traits.h"
+#include "ros2_geometry_msgs_pose_stamped_schema_traits.h"
 
 namespace isaac::os::ros2_bridge_reference {
 
-// Counts every isaac::PoseCpuT that made the round trip out through ros2_bridge's to_ros2,
-// through the external ROS2 relay node, and back in through from_ros2. stop()'s tally (compared
-// against PoseGeneratorOp's and PoseRelayNode's own counts, see main.cc) is the evidence that
-// every message survived the round trip intact; no need to also log each one individually.
+// Counts every ros2::geometry_msgs::PoseStampedT that made the round trip out through ros2_bridge's
+// to_ros2, through the external ROS2 relay node, and back in through from_ros2. stop()'s tally
+// (compared against PoseGeneratorOp's and PoseRelayNode's own counts, see main.cc) is the evidence
+// that every message survived the round trip intact; no need to also log each one individually.
 class PoseLoggerOp final : public holoscan::Operator<> {
  public:
   void setup(holoscan::OperatorSpec& spec) override { spec.input(in_pose, "in_pose"); }
@@ -35,7 +35,7 @@ class PoseLoggerOp final : public holoscan::Operator<> {
     return {};
   }
 
-  holoscan::Input<isaac::PoseCpuT> in_pose;
+  holoscan::Input<ros2::geometry_msgs::PoseStampedT> in_pose;
 
  private:
   std::uint64_t received_count_ = 0;

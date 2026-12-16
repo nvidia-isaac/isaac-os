@@ -150,6 +150,9 @@ Each run also emits a `BENCHCSV` row with 29 fields:
 
 ## Results
 
+Use the same metrics and evaluation guidance for Ubuntu and Yocto results. Compare runs
+with matching workloads, host settings, and sample counts.
+
 <details>
 <summary>Jetson AGX Thor Benchmark Configuration</summary>
 
@@ -302,6 +305,9 @@ counts are usually smaller than command counts; retain counts and maxima alongsi
 P99.99. Empty distributions are reported as zero samples and N/A, not zero duration.
 
 ## Run the benchmark
+
+The following sections use the application container. For the prebuilt Isaac OS
+Yocto image, follow [Run on Yocto](#run-on-yocto).
 
 ### Build and run
 
@@ -542,3 +548,89 @@ counters did not increase. An "Unable to check interrupt activity" warning means
 evidence is unavailable. Neither outcome establishes that interrupt routing changed.
 
 </details>
+
+### Run on Yocto
+
+Verify the image with [Prepare the target for benchmarks](/isaac-os/tutorials/yocto-agx-thor-demo#prepare-the-target-for-benchmarks)
+after boot. The image applies OS tuning at startup. The runner checks those
+settings before every run; it does not change them.
+
+Run as root on AGX Thor. The image must contain both the benchmark executable and
+the Yocto runner (`tools/benchmarks/yocto_benchmark.py`), which is included
+in `isaac-os-ptest`.
+
+```bash
+BENCH=/usr/lib/isaac-os/ptest/source/tools/benchmarks/yocto_benchmark.py
+python3 "$BENCH" run robot-control
+```
+
+The default measures 900,000 CPU-IK control samples at 1 kHz after 20,000 warmup
+ticks. Targets run at 137 Hz. Placement remains target CPU 12, control CPU 13,
+pump CPU 11, load CPU 10, and control FIFO priority 10. The clean scenario adds
+no synthetic load. This 15-minute run is separate from the one-hour container
+campaigns above. See [Metrics](#metrics) for the latency definitions.
+
+Example terminal output. Each run has a different result-directory suffix, and
+latency values vary:
+
+```text
+Results: /data/test-results/isaac-os-robot-control.<suffix>
+Checking host settings.
+Running readiness checks.
+Readiness passed.
+Measuring for 900 seconds after warmup.
+Capture completed.
+Metric                                        Samples     P50 (us)  P99.99 (us)     Max (us)
+Scheduled activation -> command completion     900000        11.58        17.72        22.86
+Scheduled activation -> joint-read callback    900000         3.02         5.16         9.02
+Target produced -> first command completion    123300       509.97      1007.94      1008.19
+Joint-read callback -> command completion      900000         8.55        14.16        19.80
+Joint-read callback interval                   899999      1000.01      1001.89      1005.24
+Validation passed: 900000 control samples; zero late, coalesced, or dropped ticks.
+```
+
+Exit status `0` means the run and raw-data validation passed. The runner checks
+one `bench-latency/v6` row against every `bench-observations/v3` record, including
+sample counts, timestamps, correctness counters, and all five reported latency
+distributions. A run with zero target-response samples fails validation.
+Latency values vary; another run's measurements are not limits.
+
+`--seconds` changes the measured duration, excluding readiness and warmup.
+`--results-root` selects persistent result storage; the default is `/data/test-results`.
+Each invocation creates a unique directory. The runner checks disk headroom,
+collects configuration and package identity, retains complete logs, and stops its
+own processes and hardware monitor on completion, failure, timeout, or interruption.
+
+The directory contains `run.json`, `status.json`, `provenance.json`,
+`validation.json`, `result.benchcsv`, `observations.csv`, readiness and application
+logs, before/after system evidence, hardware monitoring, and `analysis-tools/`.
+If the run fails, retain the entire directory and inspect `status.json` and the
+named log. A timeout returns `124`; interruption returns `130` or `143`.
+The robot-control capture allows a long failure timeout; it normally completes
+in about 15 minutes plus warmup and validation.
+
+#### Copy and recheck the results
+
+On the build host, use the exact printed target path and the absolute
+`HOST_RESULT_DIR` printed during the image build:
+
+```bash
+BENCH_REMOTE_DIR=/data/test-results/isaac-os-robot-control.REPLACE_WITH_PRINTED_SUFFIX
+HOST_RESULT_DIR=/absolute/path/to/tegra-demo-distro/yocto-results
+mkdir -p "$HOST_RESULT_DIR"
+scp -r "root@192.168.55.1:$BENCH_REMOTE_DIR" "$HOST_RESULT_DIR/"
+BENCH_DIR="$HOST_RESULT_DIR/${BENCH_REMOTE_DIR##*/}"
+python3 "$BENCH_DIR/analysis-tools/yocto_benchmark.py" analyze robot-control --results-dir "$BENCH_DIR"
+```
+
+Rechecking prints the same latency table, validation-success line, and local
+result path.
+Keep successful and failed runs with the image provenance. Copy evidence before
+reflashing. No manual OS restoration is needed after a normal run.
+
+## Networked mixed-criticality experiment
+
+For an external sensor/actuator observer, AF_XDP on Thor, hardware round-trip
+timestamps and the six CPU/GPU IK comparisons, see the
+[mixed-criticality benchmark](/isaac-os/reference/applications/mixed-criticality). It reuses this
+application's common arm, IK, trajectory and safety code.

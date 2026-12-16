@@ -29,6 +29,10 @@ paths:
 - Name concrete operator implementation targets with an `_op` suffix. Omit `_op` from their public
   aliases; the `::operators::` segment already provides that context.
 - For library targets, add alias based on the relative path to the repository root, each nesting adding a new `::` namespace. E.g. `isaac::<dir>::<subdir>::<name>`.
+  - Exception: Robotics module targets use `holoscan::robotics` and
+    `holoscan::robotics::*`. Private build helpers use `holoscan::robotics::detail::*`.
+    Do not add duplicate `isaac::*` aliases for module-owned targets. A private
+    alias does not make a target part of the installed API.
 - Do not include a Holoscan SDK major version in target or alias names.
 - Do not repeat a source-tree discriminator in names inside that tree.
 - Be diligent about the link libraries:

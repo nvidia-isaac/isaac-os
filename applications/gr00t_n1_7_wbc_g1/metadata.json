@@ -10,9 +10,9 @@
     "default_mode": "mock",
     "description": "Unitree G1 GR00T N1.7 and WBC control graph with physical robot, deterministic mock, and Isaac Sim modes.",
     "holoscan_sdk": {
-      "minimum_required_version": "5.0.0",
+      "minimum_required_version": "5.1.0",
       "tested_versions": [
-        "5.0.0.1"
+        "5.1.0"
       ]
     },
     "language": "C++",

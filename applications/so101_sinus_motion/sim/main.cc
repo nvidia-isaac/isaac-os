@@ -36,7 +36,10 @@
 #include <holoscan/core/graph.hpp>
 #include <holoscan/core/operator.hpp>
 #include <holoscan/core/run.hpp>
+#include <holoscan/core/tensor_contract.hpp>
+#include <holoscan/core/tensor_dtype.hpp>
 #include <holoscan/logger/logger.hpp>
+#include <holoscan/sensor_io/sensor_schema_package.hpp>
 #include <holoscan/time/realtime_clock.hpp>
 #include <holoscan/visualization/holoviz_op.hpp>
 
@@ -282,6 +285,19 @@ int run(const Options& options) {
   if (enable_camera) {
     image_rx.emplace(graph.op<isaac::os::ops::UcxxReceiverOp<holoscan::schema::ImageT>>(
         "image_receiver", endpoint, kImageTag, image_buffer_size, camera_buffer_size));
+    // Declare this camera's tensor layout for SDK 5.1 graph validation:
+    // uint8 HWC means [height, width, channels]. The RGB viewer requires 3 channels.
+    // Keep CUSTOM to preserve Holoviz's support for images without a named encoding.
+    // The configured RGB layer supplies their interpretation and checks the layout.
+    graph.configure((*image_rx)->out_message)
+        .produces_field(
+            holoscan::schema::ImageFields::encoding,
+            {holoscan::schema::ImageEncoding_RGB8, holoscan::schema::ImageEncoding_CUSTOM})
+        .produces_tensor(holoscan::TensorOutputSpec{
+            .representation = {.memory_kind = holoscan::MemoryKind::kCudaDevice,
+                               .dtype = holoscan::dtype::kUInt8,
+                               .rank = 3U,
+                               .axis_layout = holoscan::TensorAxisLayout::kHWC}});
     holoscan::visualization::LayerStack layers;
     layers.add_image_layer("camera", {.format = holoscan::visualization::ImageFormat::kR8G8B8Unorm,
                                       .max_width = 1920,

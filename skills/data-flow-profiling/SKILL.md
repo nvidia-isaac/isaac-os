@@ -14,6 +14,12 @@ metadata:
 
 # Data Flow Profiling
 
+> The links in this skill are paths in an Isaac OS checkout. Without a checkout, find
+> docs pages in [llms.txt](https://docs.nvidia.com/isaac-os/llms.txt) for your Isaac OS
+> version, and other files in the
+> [source repository](https://github.com/nvidia-isaac/isaac-os) at your tag or commit.
+> If your version is not in `llms.txt`, read `docs/` in the source repository.
+
 Follow [Profile an Application](../../docs/how-to/profile_an_application.mdx)
 for capture, export, and report commands. Use the
 [data-flow report reference](../../tools/profiling/README.md) for options,
@@ -92,11 +98,3 @@ Ask only for missing information needed to capture or select measurements.
   exact commands, tracing flags, units, and selection settings with the artifacts;
   mark unavailable provenance as unknown. A custom HTML report is optional, not a
   default deliverable.
-
-## Links
-
-The links in this skill are paths in an Isaac OS checkout. Without a checkout, find
-docs pages in [llms.txt](https://docs.nvidia.com/isaac-os/llms.txt) for your Isaac OS
-version, and other files in the
-[source repository](https://github.com/nvidia-isaac/isaac-os) at your tag or commit.
-If your version is not in `llms.txt`, read `docs/` in the source repository.

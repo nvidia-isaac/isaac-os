@@ -11,8 +11,8 @@
 #include <memory>
 #include <string>
 
-#include "ucxx/api.h"
 #include <holoscan/core/lifecycle.hpp>
+#include <ucxx/api.h>
 
 namespace isaac::os::ops {
 

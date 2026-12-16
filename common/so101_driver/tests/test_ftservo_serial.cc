@@ -12,8 +12,8 @@
 #include <chrono>
 #include <thread>
 
-#include "ftservo/SCSerial.h"
-#include "gtest/gtest.h"
+#include <ftservo/SCSerial.h>
+#include <gtest/gtest.h>
 
 namespace {
 class Serial : public SCSerial {

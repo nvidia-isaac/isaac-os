@@ -57,8 +57,8 @@ class G1JointStateSubscriberOp final : public holoscan::Operator<G1DdsParams> {
 
  private:
   /// Copies one HandState sample into the joint slots starting at `offset`.
-  void handle_hand_state(const void* message, std::size_t offset);
-  void handle_low_state(const void* message);
+  void handle_hand_state(const unitree_hg::msg::dds_::HandState_& hand_state, std::size_t offset);
+  void handle_low_state(const unitree_hg::msg::dds_::LowState_& low_state);
   /// Blocks until a LowState newer than the last forwarded one arrives, or `period_` elapses.
   bool wait_for_sample();
 

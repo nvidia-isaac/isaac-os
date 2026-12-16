@@ -3,6 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Implements the GPU inverse-kinematics backend shared by robot-control benchmarks.
+// Prepares fixed buffers and a CUDA Graph for the multi-seed solver, replays it on
+// the supplied CUDA stream, and polls a CUDA completion event before returning
+// the result. Graph setup and upload happen before timed solves.
+
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -184,6 +189,8 @@ struct GpuDlsIkBackend::Impl {
                "Unable to finish GPU IK graph preparation.");
     check_cuda(cudaGraphInstantiate(&next->executable, next->graph, 0),
                "Unable to instantiate the GPU IK graph.");
+    check_cuda(cudaGraphUpload(next->executable, solve_stream),
+               "Unable to upload the GPU IK graph before replay.");
     prepared = std::move(next);
   }
 };

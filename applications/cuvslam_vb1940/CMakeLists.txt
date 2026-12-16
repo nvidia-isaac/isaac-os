@@ -26,13 +26,13 @@ target_link_libraries(cuvslam_vb1940
     CUDA::nppidei
     holoscan::config_io
     holoscan::core
-    holoscan::visualization::op_holoviz
     holoscan::params
+    holoscan::robotics::pose_tree
+    holoscan::robotics::schemas::camera_info
+    holoscan::robotics::schemas::geometry
     holoscan::sensor_io
     holoscan::sipl_capture_op
-    isaac::common::camera_info_cpu_messages
-    isaac::common::geometry_cpu_messages
-    isaac::common::pose_tree
+    holoscan::visualization::op_holoviz
     isaac::operators::camera_info
     isaac::operators::cuvslam
     isaac::operators::image_conversion

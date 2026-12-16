@@ -57,17 +57,33 @@ and the main steps or concepts. Keep limits that affect the reader’s choice he
 do not repeat the summary below it. Overview and generated Applications use their
 own introductions. Incomplete pages combine the summary with their existing Warning.
 
-Maintained How-to guides place one task-specific `<Prompt>` after the summary and
-any required warning. Start the prompt with "Find &lt;task inputs&gt; in our conversation
-and project. Ask me for missing details." Put compatibility checks before setup
-changes, and keep their requirements in the linked guide. Follow the Prose rule in
-[AGENTS.md](../AGENTS.md). Use `title="✨ Agent prompt: <task>"`, `hidePrompt`, and the native
+## Agent access and prompts
+
+Maintained How-to guides place an `<llms-only>` block after the summary and any
+required warning. Start it with:
+`Before doing this task, read [For agents](/isaac-os/for-agents).`
+This block is hidden on rendered pages and included in agent Markdown.
+Refer to "the user" and "the user's project", not "me", "my", or "our".
+Keep Fern's default page directive unchanged.
+Keep the block focused on task inputs, consequential choices, scope or disruption
+limits, and relevant skill links. Let For agents govern clarification. Do not repeat
+the guide's steps or the skill's workflow. Repeat a check only to emphasize an
+easy-to-miss boundary. Match checks to the requested scope.
+Use relative source paths for skill links. Do not link back to the current guide.
+Keep requirements shared with human readers in the guide. Add a skill only for a
+substantial agent workflow.
+
+Follow the block with one task-specific `<Prompt>` containing only
+`Read [For agents](/isaac-os/for-agents) then follow [<guide title>](<guide route>).`
+Keep task instructions in `<llms-only>` so they remain available in agent Markdown.
+Follow the Prose rule in [AGENTS.md](../AGENTS.md).
+Use `title="✨ Agent prompt: <task>"`, `hidePrompt`, and the native
 `actions={["cursor"]}`. Isaac OS runs locally, so offer only the desktop Cursor action.
-Link the guide's published route as a
-Markdown link and, when relevant, its skill using a relative source path. Do not add
-`.md`; publication adds it. Keep incomplete workflows out of executable prompts; no
-task prompt is needed on the Yocto outline. Wrap each `<Prompt>` in `<llms-ignore>` so it
-stays out of agent Markdown.
+Use published routes for guide links in both `<llms-only>` and `<Prompt>` blocks.
+Publication makes these links absolute and adds `.md` for the selected site and version.
+Wrap each `<Prompt>` in `<llms-ignore>`. Keep the guide link because copied prompts
+may have no source-page context. Do not add task prompts for incomplete workflows,
+such as the Yocto outline.
 
 Overview has one prompt that points to For agents.
 

@@ -13,8 +13,8 @@ target_link_libraries(test_mock_state_alignment PRIVATE
   CUDA::cudart
   GTest::gtest_main
   holoscan::core
+  holoscan::robotics::schemas::joint
   holoscan::sensor_io
-  isaac::common::joint_cpu_messages
 )
 add_test(NAME test_mock_state_alignment COMMAND test_mock_state_alignment)
 set_tests_properties(test_mock_state_alignment PROPERTIES
@@ -44,11 +44,11 @@ target_link_libraries(test_gr00t_wbc_config
     holoscan::core
     holoscan::params
     holoscan::sensor_io
-    isaac::applications::gr00t_n1_7_wbc_g1::green_context
+    isaac::common::green_context
     isaac::operators::agile_wbc
     isaac::operators::gr00t_action_handler
     isaac::operators::gr00t_n1_7
-    isaac::operators::joint_command_combiner
+    isaac::operators::joint_layout
 )
 add_test(NAME test_gr00t_wbc_config COMMAND test_gr00t_wbc_config)
 set_tests_properties(test_gr00t_wbc_config PROPERTIES
@@ -67,7 +67,7 @@ target_link_libraries(test_gr00t_wbc_real_config
     holoscan::config
     holoscan::config_io
     holoscan::params
-    isaac::applications::gr00t_n1_7_wbc_g1::green_context
+    isaac::common::green_context
     isaac::operators::agile_wbc
     isaac::operators::g1_low_level::joint_state_subscriber
     isaac::operators::gr00t_action_handler
@@ -80,18 +80,4 @@ add_test(NAME test_gr00t_wbc_real_config COMMAND test_gr00t_wbc_real_config)
 set_tests_properties(test_gr00t_wbc_real_config PROPERTIES
   LABELS "applications;cpp"
   WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
-)
-
-add_executable(test_gr00t_wbc_shutdown_signals test_shutdown_signals.cc)
-target_link_libraries(test_gr00t_wbc_shutdown_signals
-  PRIVATE
-    GTest::gtest_main
-    Threads::Threads
-    holoscan::core
-    isaac::applications::gr00t_n1_7_wbc_g1::shutdown_signals
-)
-add_test(NAME test_gr00t_wbc_shutdown_signals COMMAND test_gr00t_wbc_shutdown_signals)
-set_tests_properties(test_gr00t_wbc_shutdown_signals PROPERTIES
-  LABELS "applications;cpp"
-  TIMEOUT 120
 )

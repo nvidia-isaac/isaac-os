@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 # Resort this file with `yq eval -i '.repos |= sort_by(.repo)' .pre-commit-config.yaml`
+# Keep service-generated signing artifacts byte-for-byte stable.
+exclude: '^skills/(?:.*/)?(?:BENCHMARK\.md|skill-card\.md|skill\.oms\.sig)$'
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.20
@@ -80,6 +82,28 @@ repos:
         additional_dependencies: [PyYAML~=6.0]
         pass_filenames: false
         files: '(\.mdx?$|^docs/scripts/(tests/test_)?check_doc_links\.py$|^\.pre-commit-config\.yaml$)'
+      - id: check-robotics-metadata
+        name: validate Robotics module and example metadata
+        entry: python3 tools/lint/check_robotics_metadata.py
+        language: python
+        additional_dependencies: [holoscan-cli==5.1.0, jsonschema==4.26.0]
+        pass_filenames: false
+        files: >-
+          ^(modules/robotics/.*metadata\.json|tools/lint/(check_robotics_metadata|tests/test_robotics_metadata)\.py|\.pre-commit-config\.yaml|pyproject\.toml|uv\.lock)$
+      - id: test-robotics-metadata
+        name: test Robotics metadata validation failures
+        entry: python3 -m unittest tools.lint.tests.test_robotics_metadata
+        language: python
+        additional_dependencies: [holoscan-cli==5.1.0, jsonschema==4.26.0]
+        pass_filenames: false
+        files: >-
+          ^(modules/robotics/.*metadata\.json|tools/lint/(check_robotics_metadata|tests/test_robotics_metadata)\.py|\.pre-commit-config\.yaml|pyproject\.toml|uv\.lock)$
+      - id: check-skill-markdown-links
+        name: check changed product-skill Markdown links
+        entry: python3 docs/scripts/check_doc_links.py --local-files-only --files
+        language: python
+        additional_dependencies: [PyYAML~=6.0]
+        files: '^skills/.*\.mdx?$'
       - id: license-header-check
         name: run license-check script
         entry: ./tools/lint/license_check.py

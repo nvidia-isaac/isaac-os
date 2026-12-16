@@ -14,7 +14,7 @@ target_link_libraries(start_up_op
   PUBLIC
     holoscan::config
     holoscan::core
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
 )
 
 if(ISAAC_BUILD_TESTS)

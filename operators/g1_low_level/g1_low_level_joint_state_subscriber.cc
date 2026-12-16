@@ -63,18 +63,30 @@ void G1JointStateSubscriberOp::start() {
   lowstate_subscriber_ =
       std::make_shared<unitree::robot::ChannelSubscriber<unitree_hg::msg::dds_::LowState_>>(
           "rt/lowstate");
-  lowstate_subscriber_->InitChannel([this](const void* message) { handle_low_state(message); }, 1);
+  lowstate_subscriber_->InitChannel(
+      [this](const auto* message) {
+        handle_low_state(*static_cast<const unitree_hg::msg::dds_::LowState_*>(message));
+      },
+      1);
   if (with_hands_) {
     left_hand_subscriber_ =
         std::make_shared<unitree::robot::ChannelSubscriber<unitree_hg::msg::dds_::HandState_>>(
             "rt/dex3/left/state");
     left_hand_subscriber_->InitChannel(
-        [this](const void* message) { handle_hand_state(message, kBodyMotors); }, 1);
+        [this](const auto* message) {
+          handle_hand_state(*static_cast<const unitree_hg::msg::dds_::HandState_*>(message),
+                            kBodyMotors);
+        },
+        1);
     right_hand_subscriber_ =
         std::make_shared<unitree::robot::ChannelSubscriber<unitree_hg::msg::dds_::HandState_>>(
             "rt/dex3/right/state");
     right_hand_subscriber_->InitChannel(
-        [this](const void* message) { handle_hand_state(message, kBodyMotors + kHandMotors); }, 1);
+        [this](const auto* message) {
+          handle_hand_state(*static_cast<const unitree_hg::msg::dds_::HandState_*>(message),
+                            kBodyMotors + kHandMotors);
+        },
+        1);
   }
   last_lowstate_message_count_ = lowstate_message_count_.load();
 }
@@ -142,12 +154,11 @@ holoscan::expected<void, holoscan::Error> G1JointStateSubscriberOp::compute(
   return {};
 }
 
-void G1JointStateSubscriberOp::handle_low_state(const void* message) {
+void G1JointStateSubscriberOp::handle_low_state(const unitree_hg::msg::dds_::LowState_& low_state) {
   // Ignore deliveries that arrive during teardown.
   if (stopping_.load()) {
     return;
   }
-  const auto& low_state = *static_cast<const unitree_hg::msg::dds_::LowState_*>(message);
   {
     const std::unique_lock<std::shared_mutex> lock(state_mutex_);
     for (std::size_t index = 0; index < kBodyMotors; ++index) {
@@ -176,12 +187,12 @@ void G1JointStateSubscriberOp::handle_low_state(const void* message) {
   lowstate_message_count_.fetch_add(1);
 }
 
-void G1JointStateSubscriberOp::handle_hand_state(const void* message, std::size_t offset) {
+void G1JointStateSubscriberOp::handle_hand_state(
+    const unitree_hg::msg::dds_::HandState_& hand_state, std::size_t offset) {
   // Ignore deliveries that arrive during teardown.
   if (stopping_.load()) {
     return;
   }
-  const auto& hand_state = *static_cast<const unitree_hg::msg::dds_::HandState_*>(message);
   const std::unique_lock<std::shared_mutex> lock(state_mutex_);
   for (std::size_t index = 0; index < kHandMotors; ++index) {
     joint_state_message_.position[offset + index] = hand_state.motor_state()[index].q();

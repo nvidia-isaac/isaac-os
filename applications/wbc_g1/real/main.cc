@@ -150,7 +150,7 @@ int run(const Options& options, holoscan::ManagedShutdownSignals& signals) {
     }
     return 1;
   }
-  if (!options.message_count) {
+  if (!options.message_count.has_value()) {
     return holoscan::run(plan);
   }
 

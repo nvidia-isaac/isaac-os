@@ -1,7 +1,11 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Generate the WBC test stub, exposing velocity commands as its first three positions.
+"""Generate the WBC test stubs.
+
+``agile_wbc_stub.onnx`` exposes the velocity commands as its first three positions, and
+``agile_wbc_quat_stub.onnx`` exposes the root orientation, in the order it was bound, as its first
+four positions.
 
 Requires the optional ``onnx`` Python package, which is not installed in the development image.
 """
@@ -51,17 +55,25 @@ zero_outputs = [
 outputs = [tensor_info('action_joint_pos', 14)] + [
     tensor_info(name, size) for name, size in zero_outputs
 ]
-nodes = [
-    zeros('remaining_positions', 11),
-    helper.make_node(
-        'Concat', ['velocity_commands', 'remaining_positions'], ['action_joint_pos'], axis=0
-    ),
-] + [zeros(name, size) for name, size in zero_outputs]
 
-model = helper.make_model(
-    helper.make_graph(nodes, 'agile_wbc_stub', inputs, outputs),
-    opset_imports=[helper.make_opsetid('', 13)],
-)
-model.ir_version = 8
-onnx.checker.check_model(model)
-onnx.save(model, Path(__file__).with_name('agile_wbc_stub.onnx'))
+
+def save_stub(file_name, echoed_input, echoed_size):
+    """Write a stub whose first action positions echo one model input."""
+    nodes = [
+        zeros('remaining_positions', 14 - echoed_size),
+        helper.make_node(
+            'Concat', [echoed_input, 'remaining_positions'], ['action_joint_pos'], axis=0
+        ),
+    ] + [zeros(name, size) for name, size in zero_outputs]
+
+    model = helper.make_model(
+        helper.make_graph(nodes, 'agile_wbc_stub', inputs, outputs),
+        opset_imports=[helper.make_opsetid('', 13)],
+    )
+    model.ir_version = 8
+    onnx.checker.check_model(model)
+    onnx.save(model, Path(__file__).with_name(file_name))
+
+
+save_stub('agile_wbc_stub.onnx', 'velocity_commands', 3)
+save_stub('agile_wbc_quat_stub.onnx', 'root_link_quat_w', 4)

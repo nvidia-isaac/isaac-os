@@ -11,8 +11,8 @@ holoscan_add_flatbuffer_schema(
   OUTPUT_DIR "${joint_command_chunk_cpu_generated_dir}"
   BFBS_EMBED
   TRAITS_HEADER joint_command_chunk_cpu_schema_traits.h
-  # Covers the 43-joint, 40-action simulator N1.7 output, including FlatBuffer overhead.
-  MAX_SERIALIZED_SIZE 16384
+  # Covers 40 actions for up to 71 joints, including FlatBuffer overhead.
+  MAX_SERIALIZED_SIZE 32768
 )
 
 add_library(joint_command_chunk_cpu INTERFACE)

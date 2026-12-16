@@ -12,13 +12,16 @@ live graph at its recorded timing. To view a recording in Foxglove instead, see
 [Record data and view it in Foxglove](/isaac-os/how-to/record-and-inspect-data-with-mcap-and-foxglove).
 </Note>
 
+<llms-only>
+Before doing this task, read [For agents](/isaac-os/for-agents).
+Find the recording, topics and destination graph in the conversation and the user's
+project.
+</llms-only>
+
 <llms-ignore>
 <Prompt title="✨ Agent prompt: Replay a recording into a graph" hidePrompt actions={["cursor"]}>
-Find the recording, the topics and the destination graph in our conversation and
-project. Ask me for missing details.
-Follow [Replay a recording into a graph](/isaac-os/how-to/replay-a-recording-into-a-graph).
-Check the message mappings and timing. Then verify that the replay completes and
-the graph shuts down.
+Read [For agents](/isaac-os/for-agents) then follow
+[Replay a recording into a graph](/isaac-os/how-to/replay-a-recording-into-a-graph).
 </Prompt>
 </llms-ignore>
 
@@ -28,7 +31,7 @@ the graph shuts down.
   input for each topic you want to replay.
 - To replay encoded video (`foxglove.CompressedVideo`), a build with the NVIDIA Video Codec SDK
   and a GPU with a hardware video decoder.
-- The `isaac::common::mcap_replayer` library available to your build. Inside the Isaac OS
+- The `holoscan::robotics::mcap_replayer` library available to your build. Inside the Isaac OS
   repository, [Build and run](/isaac-os/how-to/build-and-run) covers this. From your own project,
   see [Integrate in your project](/isaac-os/how-to/integrate-in-your-project).
 
@@ -111,6 +114,8 @@ A replayer can be started once. To replay the file again, build a new `McapRepla
 The run takes about as long as the recording did, because replay follows the recorded
 timeline. On `stop()` the replayer logs a per-topic summary. A healthy run reports every topic
 delivered, nothing refused and nothing unreadable.
+For a non-looping run, confirm that replay reaches the end of the recording and
+that the graph stops without errors or a hang.
 
 The counts are messages the replayer published, not messages your consumer processed. A consumer
 too slow to keep up loses its oldest unread messages without any message being refused.
@@ -258,7 +263,7 @@ whole run.
 
 ## Related
 
-- [Library README](../../common/mcap_replayer/README.md):
+- [Library README](../../modules/robotics/src/recording/mcap_replayer/README.md):
   every option, how pacing works and how to read the summary statistics.
 
 - [MCAP replay reference](/isaac-os/reference/applications/mcap-replay-reference): the runnable

@@ -19,7 +19,7 @@
 #include <string>
 #include <thread>
 
-#include "gtest/gtest.h"
+#include <gtest/gtest.h>
 
 namespace isaac::os::ros2_bridge_reference {
 namespace {

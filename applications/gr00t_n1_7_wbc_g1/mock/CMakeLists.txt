@@ -22,15 +22,14 @@ target_link_libraries(mock_gr00t_n1_7_wbc_g1
     holoscan::config_io
     holoscan::core
     holoscan::params
+    holoscan::robotics::schemas::joint
     holoscan::sensor_io
-    isaac::applications::gr00t_n1_7_wbc_g1::green_context
-    isaac::applications::gr00t_n1_7_wbc_g1::shutdown_signals
+    isaac::common::green_context
     isaac::common::joint_command_chunk_cpu
-    isaac::common::joint_cpu_messages
     isaac::operators::agile_wbc
     isaac::operators::gr00t_action_handler
     isaac::operators::gr00t_n1_7
-    isaac::operators::joint_command_combiner
+    isaac::operators::joint_layout
 )
 add_dependencies(mock_gr00t_n1_7_wbc_g1
   gr00t_n1_7_g1_apple_to_plate_models

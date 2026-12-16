@@ -88,7 +88,7 @@ fi
 mapfile -t environment < "${capture_path}.environment"
 expected_environment=("${test_root}" "${repo_root}" "${repo_root}/build")
 expected_environment+=("tutorials,benchmarks,subgraphs,applications,operators")
-expected_environment+=("5.0.0")
+expected_environment+=("5.1.0")
 
 if [[ "${environment[*]}" != "${expected_environment[*]}" ]]; then
     printf 'Expected wrapper environment:\n  %s\n' \

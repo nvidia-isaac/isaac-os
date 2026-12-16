@@ -5,6 +5,7 @@ This product includes software developed at NVIDIA CORPORATION (https://www.nvid
 
 Isaac OS uses the following open source software in its source distribution:
 
+
 breathe (https://github.com/breathe-doc/breathe)
 Copyright (c) 2009, Michael Jones
 Licensed under BSD-3-Clause (https://github.com/breathe-doc/breathe/blob/v4.36.0/LICENSE) [BSD-3-Clause]
@@ -65,13 +66,14 @@ googletest (https://github.com/google/googletest)
 Copyright 2008, Google Inc.
 Licensed under BSD-3-Clause (https://github.com/google/googletest/blob/v1.17.0/LICENSE) [BSD-3-Clause]
 
+
 holohub (https://github.com/nvidia-holoscan/holohub)
 Copyright (c) 2022-2026 NVIDIA CORPORATION & AFFILIATES
 Licensed under Apache-2.0 (https://github.com/nvidia-holoscan/holohub/blob/holoscan-sdk-4.6.0/LICENSE) [Apache-2.0]
 
-holoscan-camera (https://github.com/nvidia-holoscan/holoscan-camera/tree/v1.0.0)
+holoscan-camera (https://github.com/nvidia-holoscan/holoscan-camera/tree/v1.1.0)
 Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-Licensed under Apache-2.0 (https://github.com/nvidia-holoscan/holoscan-camera/blob/v1.0.0/LICENSE) [Apache-2.0]
+Licensed under Apache-2.0 (https://github.com/nvidia-holoscan/holoscan-camera/blob/v1.1.0/LICENSE) [Apache-2.0]
 
 holoscan-cli (https://github.com/nvidia-holoscan/holoscan-cli)
 Copyright (c) 2023-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -89,6 +91,10 @@ iceoryx2 (https://github.com/eclipse-iceoryx/iceoryx2)
 Copyright (c) 2023 Contributors to the Eclipse Foundation
 Copyright (c) 2024 Contributors to the Eclipse Foundation
 Licensed under Apache-2.0 (https://github.com/eclipse-iceoryx/iceoryx2/blob/6ef7c55176a8487ae7ca53c2e0649d5df9a1b3b4/LICENSE-APACHE) [Apache-2.0]
+
+jsonschema (https://github.com/python-jsonschema/jsonschema)
+Copyright (c) 2013 Julian Berman
+Licensed under MIT (https://github.com/python-jsonschema/jsonschema/blob/v4.26.0/COPYING) [MIT]
 
 kitware-archive-keyring (https://gitlab.kitware.com/debian/kitware-archive-keyring)
 Copyright (c) 2018 Kitware, Inc.
@@ -311,6 +317,10 @@ Licensed under Apache-2.0 (https://github.com/astral-sh/uv-pre-commit/blob/0.12.
 uv (https://github.com/astral-sh/uv)
 Copyright (c) 2025 Astral Software Inc.
 Licensed under Apache-2.0 (https://github.com/astral-sh/uv/blob/0.12.24/LICENSE-APACHE) [Apache-2.0]
+
+wuji-sdk (https://github.com/wuji-technology/wuji-sdk)
+Copyright (c) 2026 Wuji Technology
+Licensed under MIT (https://github.com/wuji-technology/wuji-sdk/blob/v2026.8.17/LICENSE) [MIT]
 
 xvfb (https://www.x.org/)
 Copyright (c) 2011 Dave Airlie

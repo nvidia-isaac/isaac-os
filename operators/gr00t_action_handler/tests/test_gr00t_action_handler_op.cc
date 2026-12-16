@@ -8,8 +8,11 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -23,6 +26,7 @@
 #include <holoscan/core/sample.hpp>
 #include <holoscan/core/temporal_contract.hpp>
 #include <holoscan/time/realtime_clock.hpp>
+#include <holoscan/time/synthetic_clock.hpp>
 
 #include "operators/gr00t_action_handler/gr00t_action_handler_op.h"
 
@@ -107,7 +111,8 @@ class CommandSource final : public holoscan::Operator<> {
     if (configured.action_chunk) {
       isaac::JointCommandChunkCpuT chunk = *configured.action_chunk;
       if (configured.stamp_image_time) {
-        chunk.image_capture_time_ns = now->timestamp_ns - configured.image_age.count();
+        chunk.image_capture_time_ns =
+            (std::chrono::nanoseconds{now->timestamp_ns} - configured.image_age).count();
       }
       auto emitted =
           action_chunk.emit(std::move(chunk), holoscan::EmitOptions{.capture_time = *now});
@@ -206,8 +211,15 @@ class CommandSink final : public holoscan::Operator<> {
   holoscan::Input<isaac::JointCommandCpuT> action_command;
 };
 
+struct ClockJump {
+  std::chrono::nanoseconds from;
+  std::chrono::nanoseconds to;
+};
+
 std::vector<CapturedTick> run_graph(std::vector<Tick> ticks, Gr00tActionHandlerParams params,
-                                    std::size_t expected_count) {
+                                    const std::size_t expected_count,
+                                    const std::optional<ClockJump> jump = std::nullopt,
+                                    const std::string_view expected_error = {}) {
   CommandCapture::reset();
   holoscan::Graph graph{"gr00t-action-handler-test"};
   const auto source = graph.op<CommandSource>("source", std::move(ticks));
@@ -220,7 +232,13 @@ std::vector<CapturedTick> run_graph(std::vector<Tick> ticks, Gr00tActionHandlerP
   graph.add_flow(handler->action_command, sink->action_command);
   graph.partition("source").add(source);
   graph.partition("control").add(handler).add(sink);
-  graph.set_default_clock(graph.add_clock<holoscan::RealtimeClock>("clock"));
+  const auto clock =
+      jump ? std::make_shared<holoscan::SyntheticClock>(jump->from.count()) : nullptr;
+  if (clock) {
+    graph.set_default_clock(graph.bind_shared_clock("clock", clock));
+  } else {
+    graph.set_default_clock(graph.add_clock<holoscan::RealtimeClock>("clock"));
+  }
 
   const holoscan::ExecutionPlan plan = holoscan::compile(graph);
   EXPECT_TRUE(plan.ok()) << plan.json();
@@ -229,11 +247,72 @@ std::vector<CapturedTick> run_graph(std::vector<Tick> ticks, Gr00tActionHandlerP
   }
 
   holoscan::RunSession session = holoscan::run_async(plan);
+  if (jump) {
+    EXPECT_FALSE(CommandCapture::wait_for(1U).empty());
+    clock->advance_to(jump->to.count());
+  }
+  if (!expected_error.empty()) {
+    EXPECT_TRUE(session.wait_for(5s));
+  }
   auto captured = CommandCapture::wait_for(expected_count);
   session.request_stop();
   session.wait();
-  EXPECT_EQ(session.termination(), holoscan::RunTermination::kStopped);
+  if (expected_error.empty()) {
+    EXPECT_EQ(session.termination(), holoscan::RunTermination::kStopped);
+  } else {
+    EXPECT_EQ(session.termination(), holoscan::RunTermination::kFailed);
+    const std::string diagnostics =
+        holoscan::format_diagnostics(session.diagnostics(), plan.graph());
+    EXPECT_NE(diagnostics.find(expected_error), std::string::npos) << diagnostics;
+    EXPECT_EQ(CommandCapture::ticks.size(), expected_count);
+  }
   return captured;
+}
+
+TEST(Gr00tActionHandler, HoldsFinalActionAtLargestSignedNanosecondInterval) {
+  constexpr auto start = std::chrono::nanoseconds::min() / 2;
+  const auto captured = run_graph({{.control_command = make_command(0.0F),
+                                    .action_chunk = make_chunk(0.0F),
+                                    .stamp_image_time = false},
+                                   {.control_command = make_command(1.0F)}},
+                                  {}, 2U, ClockJump{.from = start, .to = -start - 1ns});
+
+  ASSERT_EQ(captured.size(), 2U);
+  ASSERT_TRUE(captured[0].action_command);
+  ASSERT_TRUE(captured[1].action_command);
+  EXPECT_EQ(captured[0].action_command->position, (std::vector<float>{0.0F, 100.0F}));
+  EXPECT_EQ(captured[1].action_command->position, (std::vector<float>{40.0F, 140.0F}));
+}
+
+TEST(Gr00tActionHandler, RejectsFirstIntervalAboveSignedNanosecondRange) {
+  constexpr auto start = std::chrono::nanoseconds::min() / 2;
+  const auto captured =
+      run_graph({{.control_command = make_command(0.0F),
+                  .action_chunk = make_chunk(0.0F),
+                  .stamp_image_time = false},
+                 {.control_command = make_command(1.0F)}},
+                {}, 1U, ClockJump{.from = start, .to = -start},
+                "The elapsed action time exceeds the supported nanosecond range.");
+  ASSERT_EQ(captured.size(), 1U);
+  ASSERT_TRUE(captured.front().action_command);
+  EXPECT_EQ(captured.front().action_command->position, (std::vector<float>{0.0F, 100.0F}));
+}
+
+TEST(Gr00tActionHandler, PreservesFractionalStepsDuringHandover) {
+  const auto captured =
+      run_graph({{.control_command = make_command(0.0F), .action_chunk = make_chunk(0.0F)},
+                 {.control_command = make_command(1.0F),
+                  .action_chunk = make_chunk(100.0F),
+                  .image_age = 75ms}},
+                {.action_interval_s = 0.1, .handover_blend_steps = 2.0}, 2U,
+                ClockJump{.from = 1s, .to = 1025ms});
+
+  ASSERT_EQ(captured.size(), 2U);
+  ASSERT_TRUE(captured[0].action_command);
+  ASSERT_TRUE(captured[1].action_command);
+  EXPECT_EQ(captured[0].action_command->position, (std::vector<float>{0.0F, 100.0F}));
+  // The new plan advances from step 0.5 to 0.75 between the two commands.
+  EXPECT_EQ(captured[1].action_command->position, (std::vector<float>{2.5F, 102.5F}));
 }
 
 TEST(Gr00tActionHandler, AlwaysForwardsControlCommandsAndPreservesMetadata) {

@@ -10,31 +10,37 @@ This guide prepares a Holoscan Sensor Bridge (HSB) camera for an Isaac OS applic
 through NVIDIA SIPL.
 </Note>
 
-## Supported reference setup
+## Reference setup
 
 <Warning title="Known limitations">
 
 SIPL support for this camera setup is still in early development and has known limitations.
-The tested JetPack version does not imply that all capture and stereo issues are resolved.
 Check the application's README for known issues affecting its capture mode.
 </Warning>
 
+<llms-only>
+Before doing this task, read [For agents](/isaac-os/for-agents).
+Find the camera model, host and installed software in the conversation and the user's
+project. Compare them with the supported setup before changing configuration.
+</llms-only>
+
 <llms-ignore>
 <Prompt title="✨ Agent prompt: Set up an HSB camera" hidePrompt actions={["cursor"]}>
-Find my camera model, host and installed software in our conversation and
-project. Ask me for missing details.
-Before you change the configuration, compare them with the supported setup in
+Read [For agents](/isaac-os/for-agents) then follow
 [Set up an HSB camera for SIPL](/isaac-os/how-to/set-up-an-hsb-camera-for-sipl).
-For a different camera, first get its SIPL description and driver as the guide
-specifies. Then configure the transport and camera, and verify frame capture.
 </Prompt>
 </llms-ignore>
 
-Isaac OS currently provides and tests HSB/SIPL platform descriptions for the
+Isaac OS provides HSB/SIPL platform descriptions for the
 [Leopard Eagle VB1940 camera](https://leopardimaging.com/product-category/depth-sensing/stereoscopic-cameras/li-vb1940-stxxx-10gige/)
-on Jetson AGX Thor. JetPack 7.2.1 (Jetson Linux BSP R39.2.1) is the currently tested and supported
-version for this setup. JetPack provides the camera's reference Unified Device Driver Framework
-(UDDF) driver.
+on Jetson AGX Thor. JetPack provides the camera's reference Unified Device Driver
+Framework (UDDF) driver.
+
+This Isaac OS reference setup uses Holoscan Camera 1.1.0 with JetPack 7.2.2
+([Jetson Linux BSP R39.2.2](https://docs.nvidia.com/jetson/archives/r39.2.2/ReleaseNotes/Jetson_Linux_Release_Notes_r39.2.2.pdf)).
+The BSP, SIPL development headers, and UDDF drivers must match.
+Confirm compatibility with your application and camera stack before changing host software.
+General host support alone does not establish camera compatibility.
 
 <Note title="Using another camera">
 
@@ -48,42 +54,29 @@ See NVIDIA's [HSB UDDF driver guide](https://docs.nvidia.com/holoscan/sensor-bri
 and [Jetson CoE camera development guide](https://docs.nvidia.com/jetson/archives/r39.2/DeveloperGuide/SD/CameraDevelopment/SIPLFramework/SIPL-for-L4T/CoE/CoECameraDevelopment.html)
 for the driver model and integration workflow.
 
-Custom UDDF drivers must also match the installed SIPL release. In particular, JetPack 7.2 changed
-UDDF interface UUIDs, so drivers built against JetPack 7.1 must be rebuilt with 7.2 headers. See
-[UDDF integration](https://docs.nvidia.com/jetson/archives/r39.2/DeveloperGuide/SD/CameraDevelopment/SIPLFramework/SIPL-for-L4T/UDDF/sipl_integration.html).
+Custom UDDF drivers must also match the installed SIPL release. For JetPack 7.2.2, rebuild all
+UDDF module drivers against the JetPack 7.2.2 headers, even when no source migration is needed.
+For vendor-provided drivers, install a build for that release. See the
+[JetPack 7.2.2 SIPL migration notes](https://docs.nvidia.com/jetson/archives/r39.2.2/ReleaseNotes/Jetson_Linux_Release_Notes_r39.2.2.pdf#page=18)
+for required source changes.
 </Note>
 
 ## Prepare the host software
 
 Run the setup commands on the Thor host, outside the application container.
 
-### Check and update the BSP
-
-Check the installed BSP and, if an upgrade is needed, the available package:
+### Check the installed BSP
 
 ```bash
 cat /etc/nv_tegra_release
 dpkg-query -W nvidia-l4t-bsp-openrm
 ```
 
-The target is `R39`, `REVISION: 2.1`, and package version `39.2.1-...`. If already installed,
-continue to the development headers section below. Otherwise, for a host on an older JetPack 7
-version, upgrade and reboot:
-
-```bash
-sudo apt update
-apt-cache policy nvidia-l4t-bsp-openrm
-sudo apt upgrade nvidia-l4t-bsp-openrm
-sudo reboot
-```
-
-`apt upgrade` also upgrades other pending system packages. To target the BSP package and its
-dependencies, use `sudo apt install --only-upgrade nvidia-l4t-bsp-openrm` instead, then reboot.
-
-After reboot, repeat the installed-version checks. If the candidate does not match the target,
-follow the
-[JetPack installation instructions](https://developer.nvidia.com/embedded/jetpack/downloads)
-for that release first. Updating the BSP does not install every component of the JetPack SDK.
+For JetPack 7.2.2, the checks should report `R39`, `REVISION: 2.2`, and package version
+`39.2.2-...`. If the installed release differs, follow the JetPack 7.2.2 installation instructions
+in the [JetPack archive](https://developer.nvidia.com/embedded/jetpack-archive).
+Do not mix BSP packages from different releases. After the update and any required reboot,
+repeat the checks above before selecting SIPL development headers.
 
 ### Install matching SIPL development headers
 
@@ -97,20 +90,33 @@ ls -l /usr/src/jetson_sipl_api/sipl/include/NvSIPLCamera.hpp
 
 If the headers are missing or from an earlier release, install the SIPL API archive for the
 **installed BSP release**. A header's presence alone does not establish its version; if unsure,
-reinstall from the matching archive. For BSP `39.2.1-...`, use:
+reinstall from the matching archive.
+
+The following block checks the BSP package version, downloads the R39.2.2 **Camera SIPL** archive
+from [JetPack downloads](https://developer.nvidia.com/embedded/jetpack/downloads), lists its contents,
+and installs the headers. It stops if a command fails. Do not substitute an archive from another
+BSP release.
 
 ```bash
-mkdir -p ~/.cache/isaac_os/downloads
-cd ~/.cache/isaac_os/downloads
-wget https://developer.nvidia.com/downloads/embedded/L4T/r39_Release_v2.1/release/Jetson_SIPL_API_R39.2.1_aarch64.tbz2
-tar tjf Jetson_SIPL_API_R39.2.1_aarch64.tbz2
-sudo tar xjf Jetson_SIPL_API_R39.2.1_aarch64.tbz2 -C /
-ls -l /usr/src/jetson_sipl_api/sipl/include/NvSIPLCamera.hpp
+(
+  set -e
+  sipl_bsp_version="$(dpkg-query -W -f='${Version}' nvidia-l4t-bsp-openrm)"
+  case "${sipl_bsp_version}" in
+    39.2.2-*) ;;
+    *) printf 'Stop: this archive requires BSP 39.2.2, found %s.\n' "${sipl_bsp_version}" >&2; exit 1 ;;
+  esac
+  sipl_download_dir="$(mktemp -d)"
+  sipl_api_archive="${sipl_download_dir}/Jetson_SIPL_API_R39.2.2_aarch64.tbz2"
+  wget -O "${sipl_api_archive}" \
+    https://developer.nvidia.com/downloads/embedded/L4T/r39_Release_v2.2/release/Jetson_SIPL_API_R39.2.2_aarch64.tbz2
+  tar tjf "${sipl_api_archive}"
+  sudo tar xjf "${sipl_api_archive}" -C /
+  ls -l /usr/src/jetson_sipl_api/sipl/include/NvSIPLCamera.hpp
+)
 ```
 
-The `.tbz2` archive installs headers and samples under `/usr/src/jetson_sipl_api`. The **Camera SIPL**
-downloads on [JetPack downloads](https://developer.nvidia.com/embedded/jetpack/downloads) and its
-release archives are BSP-specific: R39.2.0 and R39.2.1 are separate downloads.
+The `.tbz2` archive installs headers and samples under `/usr/src/jetson_sipl_api`.
+Installing a matching archive alone does not establish camera compatibility.
 
 ## Connect HSB and configure the network
 
@@ -126,13 +132,13 @@ configuration section below.
 
 ### PTP clock synchronization
 
-Holoscan Camera 1.0.0 requires host PTP for HSB capture in every mode, including single-camera
+Holoscan Camera 1.1.0 requires host PTP for HSB capture in every mode, including single-camera
 and unsynchronized stereo. Follow the upstream host setup to run `phc2sys` with the host's
 `CLOCK_REALTIME` as its source and offset `-O 0`, and `ptp4l` as the transmitting master. Keep both
 running throughout capture and avoid stepping the host clock during a run.
 
-The JetPack 7.2.1 UDDF driver enables HSB's PTP support automatically. The capture operator
-skips frames whose HSB timestamp is missing, invalid, or more than one second from host time.
+The capture operator skips frames whose HSB timestamp is missing, invalid, or more than one
+second from host time.
 The next published frame is marked degraded. Capture fails if timestamps remain unusable for
 30 seconds; a stalled stream can fail sooner on the frame-wait timeout. After a board reset,
 that 30-second window gives HSB time to reach the host epoch.
@@ -144,7 +150,7 @@ causing a large clock jump. Intermittent capture timeouts and failures have been
 this transition. The issue is still under investigation; a clock jump does not always cause a
 failure, and stopping PTP does not resolve every possible stereo capture issue.
 
-Stopping PTP prevents Holoscan Camera 1.0.0 from capturing HSB frames. For previewing two
+Stopping PTP prevents Holoscan Camera 1.1.0 from capturing HSB frames. For previewing two
 cameras without VSYNC, use the application's `stereo_nosync` mode while keeping PTP running.
 
 </Accordion>
@@ -193,3 +199,8 @@ installing the host files, then follow the application's build and run instructi
 
 - SIPL camera preview: `applications/sipl_camera/README.md`
 - cuVSLAM on the stereo camera: `applications/cuvslam_vb1940/README.md`
+
+<Note>
+You can ignore a startup log line that says `SIOCSARP operation failed: r=-1, e=1`. Capture is not
+affected.
+</Note>

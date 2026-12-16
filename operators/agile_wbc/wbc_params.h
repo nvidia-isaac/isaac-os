@@ -38,6 +38,8 @@ struct WbcParams {
   double action_clamp{10.0};
   std::string last_actions_input_name{"last_actions"};
   std::string quat_input_name{"root_link_quat_w"};
+  /// Component order the model expects the root orientation in: "wxyz" or "xyzw".
+  std::string quat_order{"wxyz"};
   std::string ang_vel_input_name{"root_ang_vel_b"};
   std::string velocity_commands_name{"velocity_commands"};
   std::string joint_pos_input_name{"joint_pos"};
@@ -52,7 +54,7 @@ struct WbcParams {
 };
 
 HOLOSCAN_PARAM_SCHEMA(
-    WbcParams, holoscan::param_schema("com.nvidia.isaac.WbcParams", 1),
+    WbcParams, holoscan::param_schema("com.nvidia.isaac.WbcParams", 2),
     holoscan::field<&WbcParams::onnx_path>("onnx_path"),
     holoscan::field<&WbcParams::sdk_joint_order>("sdk_joint_order"),
     holoscan::field<&WbcParams::policy_joint_order>("policy_joint_order"),
@@ -65,6 +67,7 @@ HOLOSCAN_PARAM_SCHEMA(
     holoscan::field<&WbcParams::action_clamp>("action_clamp"),
     holoscan::field<&WbcParams::last_actions_input_name>("last_actions_input_name"),
     holoscan::field<&WbcParams::quat_input_name>("quat_input_name"),
+    holoscan::field<&WbcParams::quat_order>("quat_order"),
     holoscan::field<&WbcParams::ang_vel_input_name>("ang_vel_input_name"),
     holoscan::field<&WbcParams::velocity_commands_name>("velocity_commands_name"),
     holoscan::field<&WbcParams::joint_pos_input_name>("joint_pos_input_name"),

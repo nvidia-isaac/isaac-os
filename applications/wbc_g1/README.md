@@ -96,8 +96,7 @@ for details.
 Start the simulator in terminal 1:
 
 ```bash
-./isaac_sim run -y --scene operators/unitree_g1/assets/g1_ucx.usda \
-  -- --substeps 4
+./isaac_sim run -y --scene operators/unitree_g1/assets/g1_ucx.usda
 ```
 
 Start terminal 2:
@@ -198,7 +197,7 @@ Without `--holoviz`, `MessageDropSinkOp` drains camera messages directly from th
 With `--holoviz`, RGB camera images feed HoloViz directly in a separate visualization partition,
 using a depth-one drop-oldest connection. Visualization does not feed the control loop.
 
-Physics runs at 200 Hz and control at 50 Hz with `--substeps 4`. Sensor capture
+The scene defaults to 200 Hz physics and 50 Hz control. Sensor capture
 timestamps are preserved. The connection opens after all operators finish startup,
 so models initialize before simulation begins.
 
@@ -224,7 +223,7 @@ For another port, change both ends:
 
 ```bash
 ./isaac_sim run -y --scene operators/unitree_g1/assets/g1_ucx.usda \
-  -- --substeps 4 --port 50019
+  -- --port 50019
 ./isaac_os run wbc_g1 sim -- --port 50019
 ```
 
@@ -238,8 +237,8 @@ for a remote simulator.
 
 - Connection failure: check simulator readiness, matching ports, and whether another controller
   already owns the endpoint. Restart the app after the simulator is ready.
-- Unexpected motion: confirm the scene, `--substeps 4`, joint order, scene-authored drive gains,
-  and velocity command.
+- Unexpected motion: confirm the scene, the startup log's 50 Hz control rate, joint order,
+  scene-authored drive gains, and velocity command.
   Mock-test success alone does not validate physical behavior in simulation.
 - Runtime failure or repeated scene resets: inspect both logs. The simulator resets after a
   controller disconnect or a simulation-step error; the logs identify which occurred.

@@ -25,22 +25,22 @@
 #include <holoscan/core/compile.hpp>
 #include <holoscan/core/diagnostic.hpp>
 #include <holoscan/core/graph.hpp>
+#include <holoscan/core/late_shutdown_signals.hpp>
 #include <holoscan/core/run.hpp>
 #include <holoscan/logger/logger.hpp>
 #include <holoscan/params/config.hpp>
 #include <holoscan/threading/thread_placement.hpp>
 #include <holoscan/time/realtime_clock.hpp>
 
-#include "applications/gr00t_n1_7_wbc_g1/green_context.h"
 #include "applications/gr00t_n1_7_wbc_g1/mock/mock_operators.h"
-#include "applications/gr00t_n1_7_wbc_g1/shutdown_signals.h"
 #include "common/benchmark/core_roles.h"
+#include "common/green_context/green_context.h"
 #include "operators/agile_wbc/agile_wbc_op.h"
 #include "operators/agile_wbc/history_term_config_codec.h"
 #include "operators/gr00t_action_handler/gr00t_action_handler_op.h"
 #include "operators/gr00t_n1_7/gr00t_n1_7_fused_op.h"
 #include "operators/gr00t_n1_7/gr00t_n1_7_model_config_codec.h"
-#include "operators/joint_command_combiner/joint_command_combiner_op.h"
+#include "operators/joint_layout/joint_layout_ops.h"
 
 namespace isaac::os {
 namespace {
@@ -140,7 +140,7 @@ bool has_cuda_device() {
   return cudaGetDeviceCount(&count) == cudaSuccess && count > 0;
 }
 
-int run(const Options& options, const ShutdownSignals& signals) {
+int run(const Options& options, const holoscan::LateShutdownSignals& signals) {
   if (!has_cuda_device()) {
     std::cerr << "No CUDA device is available; skipping the GR00T and WBC application.\n";
     return ISAAC_CTEST_SKIP_RETURN_CODE;
@@ -256,7 +256,10 @@ int run(const Options& options, const ShutdownSignals& signals) {
     return 0;
   }
   holoscan::RunSession session = holoscan::run_async(plan);
-  signals.wait(session);
+  if (const auto waited = signals.wait(session); !waited) {
+    HOLOSCAN_LOG_ERROR("Unable to wait for application shutdown: {}", waited.error().message);
+    return 1;
+  }
 
   if (signals.stop_requested() && session.termination() == holoscan::RunTermination::kStopped) {
     return 0;
@@ -284,8 +287,17 @@ int main(int argc, char** argv) {
   CLI::App app{"Run the GR00T and WBC mock application"};
   try {
     isaac::os::parse_options(app, options, argc, argv);
-    const isaac::os::ShutdownSignals signals;
-    return isaac::os::run(options, signals);
+    auto signals = holoscan::LateShutdownSignals::create();
+    if (!signals) {
+      HOLOSCAN_LOG_ERROR("Unable to install shutdown signal handlers: {}", signals.error().message);
+      return 1;
+    }
+    const int result = isaac::os::run(options, *signals);
+    if (const auto closed = signals->close(); !closed) {
+      HOLOSCAN_LOG_ERROR("Unable to restore shutdown signal handlers: {}", closed.error().message);
+      return 1;
+    }
+    return result;
   } catch (const CLI::ParseError& error) {
     return app.exit(error);
   } catch (const std::exception& error) {

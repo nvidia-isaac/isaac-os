@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 #include <holoscan/config/document.hpp>
@@ -15,14 +16,14 @@
 #include <holoscan/core/compile.hpp>
 #include <holoscan/params/config.hpp>
 
-#include "applications/gr00t_n1_7_wbc_g1/green_context.h"
 #include "applications/gr00t_n1_7_wbc_g1/mock/mock_operators.h"
+#include "common/green_context/green_context.h"
 #include "operators/agile_wbc/history_term_config_codec.h"
 #include "operators/agile_wbc/wbc_params.h"
 #include "operators/gr00t_action_handler/gr00t_action_handler_op.h"
 #include "operators/gr00t_n1_7/gr00t_n1_7_fused_op.h"
 #include "operators/gr00t_n1_7/gr00t_n1_7_model_config_codec.h"
-#include "operators/joint_command_combiner/joint_command_combiner_op.h"
+#include "operators/joint_layout/joint_layout_ops.h"
 
 namespace isaac::os {
 namespace {
@@ -57,6 +58,39 @@ TEST(Gr00tWbcConfig, DecodesComposedCanonicalConfig) {
   EXPECT_DOUBLE_EQ(sim->inference_period, 0.7);
   EXPECT_EQ(combiner_params->joint_order.size(), 43U);
   EXPECT_DOUBLE_EQ(image_params->frame_rate, 30.0);
+}
+
+TEST(Gr00tWbcConfig, SimulatorHandObservationOrdersDifferFromActionOrders) {
+  const auto application_config =
+      holoscan::config_io::load(ISAAC_GR00T_APPLICATION_CONFIG, holoscan::config_io::Format::kYaml);
+  const auto model_config =
+      holoscan::config_io::load(ISAAC_GR00T_MODEL_CONFIG, holoscan::config_io::Format::kYaml);
+  const auto sim_config = application_config.patched(holoscan::config::Edit::add(
+      "/sim/gr00t_n1_7/inference", model_config.at("/gr00t_n1_7").to_value()));
+  const auto sim = holoscan::params::decode<ops::Gr00tN17Params>(sim_config, "/sim/gr00t_n1_7");
+
+  // The export uses distinct observation and action channel orders for each hand.
+  // Check names because shape validation alone cannot detect a reorder.
+  const std::vector<std::string> expected_left_hand_state{
+      "left_hand_thumb_0_joint",  "left_hand_thumb_1_joint",  "left_hand_thumb_2_joint",
+      "left_hand_middle_0_joint", "left_hand_middle_1_joint", "left_hand_index_0_joint",
+      "left_hand_index_1_joint"};
+  const std::vector<std::string> expected_left_hand_action{
+      "left_hand_index_0_joint",  "left_hand_index_1_joint", "left_hand_middle_0_joint",
+      "left_hand_middle_1_joint", "left_hand_thumb_0_joint", "left_hand_thumb_1_joint",
+      "left_hand_thumb_2_joint"};
+  const std::vector<std::string> expected_right_hand_state{
+      "right_hand_thumb_0_joint", "right_hand_thumb_1_joint", "right_hand_thumb_2_joint",
+      "right_hand_index_0_joint", "right_hand_index_1_joint", "right_hand_middle_0_joint",
+      "right_hand_middle_1_joint"};
+  const std::vector<std::string> expected_right_hand_action{
+      "right_hand_index_0_joint",  "right_hand_index_1_joint", "right_hand_middle_0_joint",
+      "right_hand_middle_1_joint", "right_hand_thumb_0_joint", "right_hand_thumb_1_joint",
+      "right_hand_thumb_2_joint"};
+  EXPECT_EQ(sim->state_output_spec.at("left_hand"), expected_left_hand_state);
+  EXPECT_EQ(sim->input_spec.at("left_hand"), expected_left_hand_action);
+  EXPECT_EQ(sim->state_output_spec.at("right_hand"), expected_right_hand_state);
+  EXPECT_EQ(sim->input_spec.at("right_hand"), expected_right_hand_action);
 }
 
 TEST(Gr00tWbcConfig, AcceptsExplicitGreenContextCountsIncludingDisabled) {

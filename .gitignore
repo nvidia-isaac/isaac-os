@@ -20,6 +20,8 @@ compile_commands.json
 # Container artifacts
 .bash_history
 .cupy/
+# Wuji SDK logs and telemetry, written under $HOME, which is the repository inside the container
+.wuji/
 
 # Generated files
 __pycache__/

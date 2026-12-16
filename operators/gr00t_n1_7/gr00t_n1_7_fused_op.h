@@ -14,13 +14,15 @@
 
 #include <curand.h>
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -45,6 +47,8 @@ struct Gr00tN17Model {
   std::string path;
   std::map<std::string, std::string> inputs;
   std::map<std::string, std::string> outputs;
+  /// Precision TensorRT may use when building this model's engine.
+  isaac::TensorRTPrecision precision{isaac::TensorRTPrecision::kFp32};
 };
 
 struct Gr00tN17InferenceParams {
@@ -82,10 +86,13 @@ struct Gr00tN17Params {
   double inference_period{0.25};
   // For sensors sharing capture timestamps: infer from exact frame/state pairs at this cadence.
   bool align_observations{false};
+  // Select a frame from this camera in each fixed capture-time interval.
+  // An empty value selects the primary view.
+  std::string trigger_camera;
 };
 
 HOLOSCAN_PARAM_SCHEMA(
-    Gr00tN17Params, holoscan::param_schema("com.nvidia.isaac.Gr00tN17Params", 2),
+    Gr00tN17Params, holoscan::param_schema("com.nvidia.isaac.Gr00tN17Params", 6),
     holoscan::field<&Gr00tN17Params::sdk_joint_order>("sdk_joint_order"),
     holoscan::field<&Gr00tN17Params::state_output_spec>("state_output_spec"),
     holoscan::field<&Gr00tN17Params::view_name>("view_name"),
@@ -98,14 +105,16 @@ HOLOSCAN_PARAM_SCHEMA(
     holoscan::field<&Gr00tN17Params::input_spec>("input_spec"),
     holoscan::field<&Gr00tN17Params::kp>("kp"), holoscan::field<&Gr00tN17Params::kd>("kd"),
     holoscan::field<&Gr00tN17Params::inference_period>("inference_period"),
-    holoscan::field<&Gr00tN17Params::align_observations>("align_observations"));
+    holoscan::field<&Gr00tN17Params::align_observations>("align_observations"),
+    holoscan::field<&Gr00tN17Params::trigger_camera>("trigger_camera"));
 
 /// Select the first available frame in each absolute capture-time interval, skipping missed ones.
-/// Requires a nonnegative capture time and a positive period, both in nanoseconds.
+/// Requires a nonnegative capture offset in the caller's clock domain and a positive period.
 /// Aligned simulation observations defer the initial interval; real/mock accept it immediately.
-[[nodiscard]] bool select_gr00t_n17_frame(std::int64_t capture_time_ns, std::int64_t period_ns,
+[[nodiscard]] bool select_gr00t_n17_frame(const std::chrono::nanoseconds capture_time,
+                                          const std::chrono::nanoseconds period,
                                           std::optional<std::int64_t>& last_period,
-                                          bool defer_initial_interval);
+                                          const bool defer_initial_interval);
 
 [[nodiscard]] holoscan::expected<void, holoscan::Error> validate_gr00t_n17_params(
     const Gr00tN17Params& params);
@@ -114,16 +123,20 @@ HOLOSCAN_PARAM_SCHEMA(
     const Gr00tN17Params& params, const isaac::JointStateCpuT& state,
     const holoscan::Tensor& image);
 
-[[nodiscard]] holoscan::expected<isaac::JointCommandChunkCpuT, holoscan::Error>
-make_joint_command_chunk_cpu(std::span<const float> position, std::span<const float> effort,
-                             std::span<const float> kp, std::span<const float> kd,
-                             std::uint32_t joint_count, std::uint32_t action_count,
-                             std::int64_t image_capture_time_ns);
-
 /// Fuses GR00T N1.7 preprocessing, five TensorRT engines, and postprocessing into one CUDA graph.
+///
+/// The primary view uses `image`. Give the operator the primary view name followed by any
+/// auxiliary view names to wire them with camera(). All views feed the corresponding
+/// `input.video.<view>` model binding.
 class Gr00tN17FusedOp final : public holoscan::Operator<Gr00tN17Params> {
  public:
+  Gr00tN17FusedOp();
+  explicit Gr00tN17FusedOp(std::vector<std::string> camera_views);
   ~Gr00tN17FusedOp() override;
+
+  /// The input of a camera view given at construction. Throws std::invalid_argument for any
+  /// other view.
+  [[nodiscard]] const holoscan::Input<holoscan::Tensor>& camera(std::string_view view) const;
 
   void setup(holoscan::OperatorSpec& spec) override;
   [[nodiscard]] holoscan::Contract contract() const override;
@@ -132,14 +145,41 @@ class Gr00tN17FusedOp final : public holoscan::Operator<Gr00tN17Params> {
   holoscan::expected<void, holoscan::Error> compute(holoscan::ExecutionContext& context) override;
 
   holoscan::Input<isaac::JointStateCpuT> joint_state;
+  /// Camera frames of the primary view.
   holoscan::Input<holoscan::Tensor> image;
   holoscan::Output<isaac::JointCommandChunkCpuT> action_chunk;
 
  private:
-  bool select_inference_frame(const holoscan::PredicateEvaluationContext&,
-                              const holoscan::PredicateInputView<holoscan::Tensor>& frame,
-                              std::optional<std::int64_t>& last_period) const noexcept;
+  /// One camera view: its input, raw-frame scratch, and model input staging buffer.
+  struct CameraView {
+    /// Given at construction, or set from `view_name` for the default primary view.
+    std::string name;
+    holoscan::Input<holoscan::Tensor>* input{};
+    void* scratch{};
+    std::size_t scratch_bytes{};
+    float* staging{};
+    // Source row width and channels are baked into the captured graph, so they must not change.
+    int src_w{};
+    int src_c{};
+  };
+
+  [[nodiscard]] const std::string& view_name(const CameraView& view) const;
+  [[nodiscard]] const holoscan::Input<holoscan::Tensor>& trigger_input() const;
+
+  // The primary view comes first and always uses image.
+  std::vector<CameraView> views_;
+  std::vector<std::unique_ptr<holoscan::Input<holoscan::Tensor>>> auxiliary_inputs_;
+  bool select_inference_frame(
+      const holoscan::PredicateEvaluationContext&,
+      const holoscan::PredicateInputView<holoscan::Tensor>& frame) const noexcept;
+
+  [[nodiscard]] bool is_new_camera_period(
+      const std::chrono::nanoseconds capture_time) const noexcept;
   std::optional<std::int64_t> last_aligned_period_;
+  // The predicate can read this from a different runtime thread. Rejected frames
+  // never advance the accepted observation/cadence watermark.
+  // Keep atomic storage in the wire representation; reads convert to typed clock offsets.
+  std::atomic<std::int64_t> last_observation_time_ns_{-1};
   struct IntermediateBuffer {
     void* ptr{};
     std::size_t bytes{};
@@ -174,7 +214,9 @@ class Gr00tN17FusedOp final : public holoscan::Operator<Gr00tN17Params> {
   [[nodiscard]] void* resolve_symbol_fixed(const std::string& symbol) const;
   void run_inference_chain_fixed(cudaStream_t stream);
   void sample_noise(void* destination, cudaStream_t stream);
-  void prepare_pre_and_post(cudaStream_t stream);
+  void prepare_camera_staging();
+  void prepare_state_mapping(cudaStream_t stream);
+  void prepare_action_mapping(cudaStream_t stream);
   void run_fused_chain_fixed(cudaStream_t stream);
   void free_all_device_buffers();
 
@@ -192,15 +234,8 @@ class Gr00tN17FusedOp final : public holoscan::Operator<Gr00tN17Params> {
 
   int n_sdk_joints_{};
   matx::tensor_t<float, 1> t_joint_pos_raw_;
-  void* image_scratch_{};
-  std::size_t image_scratch_bytes_{};
-  float* video_staging_ptr_{};
-  int img_src_w_{};
-  int img_src_c_{};
-  bool img_dims_known_{};
   std::vector<GatherEntry> gathers_;
 
-  std::unordered_map<std::string, std::vector<int>> action_indices_;
   std::vector<ScatterEntry> scatters_;
   std::vector<float> kp_;
   std::vector<float> kd_;

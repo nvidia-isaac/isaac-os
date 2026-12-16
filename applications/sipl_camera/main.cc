@@ -21,6 +21,7 @@
 #include <holoscan/core/managed_shutdown_signals.hpp>
 #include <holoscan/core/run.hpp>
 #include <holoscan/logger/logger.hpp>
+#include <holoscan/sensor_io/schemas/image_generated.h>
 #include <holoscan/time/realtime_clock.hpp>
 #include <holoscan/visualization/holoviz_op.hpp>
 
@@ -98,9 +99,9 @@ int run(const Options& options) {
   for (std::uint32_t index = 0; index < camera_count; ++index) {
     const std::string capture_name = std::format("capture_{}", index);
     const std::string metadata_sink_name = std::format("metadata_sink_{}", index);
-    auto capture = graph.op<camera::SIPLCaptureOp>(capture_name, service,
-                                                   options.stereo ? index : options.camera_index,
-                                                   holoscan::MemoryKind::kCudaDevice);
+    auto capture = graph.op<camera::SIPLCaptureOp>(
+        capture_name, service, options.stereo ? index : options.camera_index,
+        holoscan::MemoryKind::kCudaDevice, holoscan::schema::ImageEncoding_NV12);
     auto metadata_sink = graph.op<SiplMetadataSinkOp>(metadata_sink_name);
 
     graph.add_flow(capture->frame, display->image_layer_input(index), latest);

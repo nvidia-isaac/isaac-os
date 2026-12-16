@@ -1,0 +1,11 @@
+NVIDIA Video Codec SDK
+Copyright (c) 2010-2024 NVIDIA Corporation
+https://developer.nvidia.com/video-codec-sdk
+
+This software contains source code provided by NVIDIA Corporation.
+
+The recording components use the SDK's NvEncoder and NvDecoder classes.
+The repository defaults to SDK 13.0.37. LicenseAgreement.pdf and NOTICES.txt
+are copied without changes from the SDK used for this build. NOTICES.txt
+contains the SDK's FFmpeg notice; these recording components do not build
+or install the SDK's FFmpeg samples.

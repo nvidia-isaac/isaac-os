@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -42,14 +43,15 @@ class TensorRTLogger : public nvinfer1::ILogger {
 // TensorRT registers the first logger used to create a builder, runtime, or refitter for the
 // process. Keep this logger alive for the process lifetime and pass it to every TensorRT object.
 nvinfer1::ILogger& tensorrt_logger() {
-  static auto* const logger = new TensorRTLogger();
+  // Relinquish ownership so static teardown cannot destroy the registered logger too early.
+  static auto* const logger = std::make_unique<TensorRTLogger>().release();
   return *logger;
 }
 
 // Engine cache filename placed next to the ONNX, keyed on active GPU, TRT version, and ONNX
 // file size + mtime so the cache is invalidated when the model is updated in-place.
 holoscan::expected<std::string, holoscan::RuntimeError> make_tensorrt_engine_path(
-    const std::string& onnx_path) {
+    const std::filesystem::path& onnx_path, TensorRTPrecision precision) {
   int device{};
   if (cudaGetDevice(&device) != cudaSuccess) {
     return holoscan::make_unexpected(holoscan::RuntimeError(
@@ -78,15 +80,15 @@ holoscan::expected<std::string, holoscan::RuntimeError> make_tensorrt_engine_pat
          std::to_string(NV_TENSORRT_MAJOR) + "." + std::to_string(NV_TENSORRT_MINOR) + "." +
          std::to_string(NV_TENSORRT_PATCH) + "." + std::to_string(NV_TENSORRT_BUILD) + "." +
          std::to_string(model_size) + "." + std::to_string(model_mtime.time_since_epoch().count()) +
-         ".engine";
+         (precision == TensorRTPrecision::kBf16 ? ".bf16" : "") + ".engine";
 }
 
 // Builds a TensorRT engine from ONNX, writes it to engine_path, and returns the serialized bytes.
 holoscan::expected<std::vector<char>, holoscan::RuntimeError> build_engine_data(
     nvinfer1::ILogger& logger, const std::string& log_prefix, const std::string& onnx_path,
-    const std::string& engine_path) {
-  HOLOSCAN_LOG_INFO("Building the TensorRT engine for {} from {} (this may take a minute).",
-                    log_prefix, onnx_path);
+    const std::string& engine_path, TensorRTPrecision precision) {
+  HOLOSCAN_LOG_INFO("Building the {} TensorRT engine for {} from {} (this may take a minute).",
+                    precision == TensorRTPrecision::kBf16 ? "BF16" : "FP32", log_prefix, onnx_path);
   auto builder = std::unique_ptr<nvinfer1::IBuilder>(nvinfer1::createInferBuilder(logger));
   if (!builder) {
     return holoscan::make_unexpected(holoscan::RuntimeError(
@@ -113,6 +115,9 @@ holoscan::expected<std::vector<char>, holoscan::RuntimeError> build_engine_data(
   if (!config) {
     return holoscan::make_unexpected(holoscan::RuntimeError(
         holoscan::ErrorCode::kFailure, log_prefix + ": createBuilderConfig failed"));
+  }
+  if (precision == TensorRTPrecision::kBf16) {
+    config->setFlag(nvinfer1::BuilderFlag::kBF16);
   }
 
   auto* profile = builder->createOptimizationProfile();
@@ -160,13 +165,13 @@ holoscan::expected<std::vector<char>, holoscan::RuntimeError> build_engine_data(
 }  // namespace
 
 holoscan::expected<std::unique_ptr<TensorRTEngine>, holoscan::RuntimeError> TensorRTEngine::create(
-    const std::string& log_prefix, const std::string& onnx_path) {
+    const std::string& log_prefix, const std::string& onnx_path, TensorRTPrecision precision) {
   auto self = std::unique_ptr<TensorRTEngine>(new TensorRTEngine());
   auto& logger = tensorrt_logger();
 
   initLibNvInferPlugins(&logger, "");
 
-  auto engine_path_result = make_tensorrt_engine_path(onnx_path);
+  auto engine_path_result = make_tensorrt_engine_path(onnx_path, precision);
   if (!engine_path_result) return holoscan::forward_error(engine_path_result);
   const std::string& engine_path = *engine_path_result;
 
@@ -196,7 +201,7 @@ holoscan::expected<std::unique_ptr<TensorRTEngine>, holoscan::RuntimeError> Tens
     HOLOSCAN_LOG_INFO("Loaded the cached TensorRT engine for {}: {}", log_prefix, engine_path);
     loaded_from_cache = true;
   } else {
-    auto result = build_engine_data(logger, log_prefix, onnx_path, engine_path);
+    auto result = build_engine_data(logger, log_prefix, onnx_path, engine_path, precision);
     if (!result) return holoscan::forward_error(result);
     engine_data = std::move(*result);
   }
@@ -212,7 +217,7 @@ holoscan::expected<std::unique_ptr<TensorRTEngine>, holoscan::RuntimeError> Tens
     HOLOSCAN_LOG_WARN("The cached TensorRT engine for {} is invalid; rebuilding: {}", log_prefix,
                       engine_path);
     std::filesystem::remove(engine_path);
-    auto result = build_engine_data(logger, log_prefix, onnx_path, engine_path);
+    auto result = build_engine_data(logger, log_prefix, onnx_path, engine_path, precision);
     if (!result) return holoscan::forward_error(result);
     engine_data = std::move(*result);
     self->engine_.reset(

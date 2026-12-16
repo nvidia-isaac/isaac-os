@@ -19,7 +19,7 @@ struct VelocityAxis {
   bool invert = false;
 };
 
-enum class DeviceKind { kGamepad, kKeyboard };
+enum class DeviceKind { kGamepad, kKeyboard, kStandaloneKeyboard };
 
 class EvdevDevice {
  public:

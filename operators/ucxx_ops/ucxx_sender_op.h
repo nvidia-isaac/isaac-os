@@ -12,8 +12,7 @@
 #include <thread>
 #include <utility>
 
-#include "flatbuffers/flatbuffers.h"
-#include "ucxx/api.h"
+#include <flatbuffers/flatbuffers.h>
 #include <holoscan/core/domain/tensor.hpp>
 #include <holoscan/core/execution_context.hpp>
 #include <holoscan/core/lifecycle.hpp>
@@ -22,6 +21,7 @@
 #include <holoscan/core/temporal_contract.hpp>
 #include <holoscan/logger/logger.hpp>
 #include <holoscan/schema/tensor_materialization.hpp>
+#include <ucxx/api.h>
 
 #include "operators/ucxx_ops/message_traits.h"
 #include "operators/ucxx_ops/ucxx_endpoint.h"

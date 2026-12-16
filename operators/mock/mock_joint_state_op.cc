@@ -20,7 +20,7 @@ void MockJointStateOp::setup(holoscan::OperatorSpec& spec) {
 holoscan::Contract MockJointStateOp::contract() const {
   holoscan::Contract contract;
   contract.trigger(holoscan::OnClock{.period = 20ms});
-  if (compute_call_limit_) {
+  if (compute_call_limit_.has_value()) {
     contract.complete_after(holoscan::ComputeCalls{.limit = *compute_call_limit_});
   }
   return contract;

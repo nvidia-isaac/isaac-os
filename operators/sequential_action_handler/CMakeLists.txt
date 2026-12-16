@@ -9,8 +9,8 @@ target_include_directories(sequential_action_handler PUBLIC ${PROJECT_SOURCE_DIR
 target_link_libraries(sequential_action_handler
   PUBLIC
     holoscan::core
+    holoscan::robotics::schemas::joint
     isaac::common::joint_command_chunk_cpu
-    isaac::common::joint_cpu_messages
 )
 
 if(ISAAC_BUILD_TESTS)

@@ -64,7 +64,7 @@ class StaticCameraInfoOp final : public holoscan::Operator<> {
     camera_info.r = holoscan::schema::Matrix3d(std::array<double, 9>{
         1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0});  // Identity: no rectification.
     // isaac.Matrix3x4d's native_type is Eigen::Matrix<double, 3, 4, RowMajor> directly (see
-    // common/ros2_bridge/converter.h's CameraInfoCpu converter for the same pattern).
+    // holoscan/robotics/ros2/converter.h's CameraInfoCpu converter for the same pattern).
     camera_info.p << kFocalLengthPx, 0.0, cx, 0.0, 0.0, kFocalLengthPx, cy, 0.0, 0.0, 0.0, 1.0, 0.0;
 
     return out_camera_info.emit(camera_info);

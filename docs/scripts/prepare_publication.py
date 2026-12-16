@@ -40,7 +40,7 @@ RELEASE_TAG = '<release_tag>'
 
 
 def resolve_prompt_links(content: str, site_url: str) -> str:
-    """Make copied prompt guide links absolute Markdown URLs."""
+    """Make prompt and agent-only guide links absolute Markdown URLs."""
     site = urlsplit(site_url)
 
     def resolve(match, asset):
@@ -56,10 +56,10 @@ def resolve_prompt_links(content: str, site_url: str) -> str:
 
     parts: list[str] = []
     end = 0
-    for prompt in re.finditer(
-        r'<Prompt\b[^>]*(?<!/)>(.*?)</Prompt\s*>', prose_mask(content), re.DOTALL
+    for block in re.finditer(
+        r'<(Prompt|llms-only)\b[^>]*(?<!/)>(.*?)</\1\s*>', prose_mask(content), re.DOTALL
     ):
-        start, stop = prompt.span(1)
+        start, stop = block.span(2)
         parts.extend((content[end:start], rewrite_links(content[start:stop], resolve)))
         end = stop
     return ''.join(parts) + content[end:]

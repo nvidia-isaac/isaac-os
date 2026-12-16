@@ -1,0 +1,593 @@
+{/*
+SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0
+*/}
+
+# Build and benchmark the Isaac OS Yocto demo
+
+<Note>
+Build the Isaac OS demo image, flash a Jetson AGX Thor T5000 developer kit,
+and run the robot-control benchmark and the GR00T whole-body control (WBC)
+benchmark. Both use mock hardware. No robot, camera, or simulator is required.
+</Note>
+
+The demo uses `demo-image-isaac-os` and the `tegrademo-extended` distro. Use paths
+without spaces. Build-host and target commands run in separate shells. Keep the
+build-host shell open through flashing.
+
+<Info>
+The Isaac OS Yocto demo image currently uses the NVIDIA JetPack 7.2.1 BSP
+components from Jetson Linux (L4T) R39.2.1.
+</Info>
+
+## Prepare the build and flash host
+
+You need:
+
+- A native x86-64 Ubuntu 24.04 host. Run BitBake as an ordinary user, not root.
+- At least 32 GB of RAM (64 GB recommended).
+- At least 400 GB of free storage (1 TB recommended). Expect up to about 600 GB
+  for models, package caches, and flash-package extraction.
+- A Jetson AGX Thor with two USB data cables, its power supply, and an external
+  NVMe device that matches [the storage configuration](#configure-the-build).
+  Back up the target before flashing.
+- Authorized download access for models and other restricted resources.
+
+Check the host:
+
+```bash
+lsb_release -a
+uname -m
+df -h .
+free -h
+locale --all-locales | grep en_US.utf8
+```
+
+Expect Ubuntu 24.04, `x86_64`, enough disk and RAM, and `en_US.utf8`. If the locale
+is missing, run `sudo dpkg-reconfigure locales` before building. Install missing
+prerequisites:
+
+<Accordion title="Install build and flash packages on Ubuntu">
+
+```bash
+sudo apt-get update
+sudo apt-get install build-essential chrpath cpio debianutils diffstat file \
+  gawk gcc git git-lfs iputils-ping libacl1 libcrypt-dev locales python3 \
+  python3-git python3-jinja2 python3-pexpect python3-pip python3-subunit \
+  socat texinfo unzip wget xz-utils zstd
+sudo apt-get install cpp device-tree-compiler libxml2-utils usbutils
+```
+
+The build list follows the [Yocto host prerequisites](https://docs.yoctoproject.org/brief-yoctoprojectqs/index.html#build-host-packages).
+The flash list follows the [OE4T flashing prerequisites](https://oe4t.github.io/master/Flashing.html#prerequisites).
+`git-lfs` is required for Isaac OS sources.
+
+</Accordion>
+
+Check the host C and C++ compilers after installing the packages:
+
+```bash
+gcc --version
+g++ --version
+dpkg --compare-versions "$(gcc -dumpfullversion -dumpversion)" ge 12 && \
+  dpkg --compare-versions "$(g++ -dumpfullversion -dumpversion)" ge 12 && \
+  echo 'Host compiler versions meet the build requirement.'
+```
+
+Expect both compilers to be available and the final confirmation message.
+This build requires GCC and G++ 12 or newer for its C++23 code.
+Ubuntu 24.04 normally supplies GCC and G++ 13. If a compiler is missing or the
+check fails, install the `build-essential` packages above and check your `PATH`
+before continuing. These are the host compilers; BitBake builds the target
+cross-compiler separately.
+
+## Fetch the release
+
+Use the exact image integration tag for your Isaac OS release. The image tag pins
+the community layer and its recipes. Do not update individual layers to branch
+tips, and do not substitute `master`. The image tag and the Isaac OS source tag
+can have different RC numbers.
+
+In the build-host Bash shell, select the image tag:
+
+```bash
+RELEASE_TAG=isaac-os-0.12.0
+IMAGE_TARGET=demo-image-isaac-os
+
+git -c advice.detachedHead=false clone --depth 1 --branch "$RELEASE_TAG" \
+  https://github.com/NVIDIA/tegra-demo-distro.git
+cd tegra-demo-distro
+```
+
+
+
+## Configure the build
+
+From the checkout root:
+
+```bash
+BUILDDIR=$(pwd)/build
+. ./setup-env --machine jetson-agx-thor-devkit \
+  --distro tegrademo-extended "$BUILDDIR"
+```
+
+Setup initializes submodules and changes into `$BUILDDIR`. The iceoryx2 layer is
+released separately and is not a distro submodule. The Holoscan and Isaac OS
+recipes need it. Add it to a fresh build:
+
+```bash
+git -c advice.detachedHead=false clone --branch holoscan-sdk-5.1.0 --depth 1 \
+  https://github.com/nvidia-holoscan/meta-iceoryx2.git ../repos/meta-iceoryx2
+git -C ../repos/meta-iceoryx2 log -1 --format="%H %d"
+```
+
+
+
+Confirm that the log shows the selected tag. Then add the layer:
+
+```bash
+ln -s ../repos/meta-iceoryx2 ../layers/meta-iceoryx2
+bitbake-layers add-layer ../layers/meta-iceoryx2
+bitbake-layers show-layers
+```
+
+Expect `meta-iceoryx2` in the layer list. For an existing checkout, inspect the
+clone and link instead of repeating these commands.
+
+Enable package tests and the Isaac OS storage layout in `conf/local.conf`.
+Change `TEGRA_EXTERNAL_DEVICE_SECTORS` to match your NVMe device:
+
+```bash
+cat <<'EOF' >> "$BUILDDIR/conf/local.conf"
+DISTRO_FEATURES:append = " ptest"
+
+# Pause new tasks when host memory pressure exceeds this threshold.
+BB_PRESSURE_MAX_MEMORY = "100000"
+
+# Reserve CPUs 0-7 for housekeeping and isolate CPUs 8-13.
+UBOOT_EXTLINUX_KERNEL_ARGS:append = " isolcpus=domain,managed_irq,8-13 irqaffinity=0-7 kthread_cpus=0-7"
+
+# T5000 120 W profile.
+NVPMODEL_CONFIG_DEFAULT = "1"
+
+# Bound memory use during the PyTorch CUDA build.
+PARALLEL_MAKE:pn-pytorch = "-j 4"
+
+# 128 GiB per rootfs slot.
+ROOTFSPART_SIZE = "137438953472"
+
+# External NVMe capacity in 512-byte sectors (example: about 1 TB).
+TEGRA_EXTERNAL_DEVICE_SECTORS = "2000409264"
+EOF
+```
+
+<Accordion title="About the storage and memory settings">
+
+The two redundant root slots need 256 GiB combined. The device must also hold all
+remaining partitions, writable model caches, and persistent data. Do not use a
+device smaller than the generated layout.
+
+[`BB_PRESSURE_MAX_MEMORY`](https://docs.yoctoproject.org/bitbake/dev/bitbake-user-manual/bitbake-user-manual-ref-variables.html#term-BB_PRESSURE_MAX_MEMORY)
+controls when BitBake starts new tasks. It does not limit the memory that running
+tasks use, so the build can still run out of memory.
+
+</Accordion>
+
+<Accordion title="Reduce parallelism for limited RAM or out-of-memory failures">
+
+If the build runs out of memory, remove the `PARALLEL_MAKE:pn-pytorch` line above
+and add these settings at the end of `$BUILDDIR/conf/local.conf`. The PyTorch
+CUDA build can exceed 64 GB with the default parallelism.
+
+```bitbake
+BB_PRESSURE_MAX_MEMORY = "15000"
+BB_NUMBER_THREADS = "2"
+PARALLEL_MAKE = "-j 2"
+PARALLEL_MAKE:pn-pytorch = "-j 2"
+```
+
+- `BB_PRESSURE_MAX_MEMORY` pauses new tasks sooner when memory pressure rises.
+- `BB_NUMBER_THREADS` limits concurrent BitBake tasks.
+- `PARALLEL_MAKE` limits build jobs within a recipe.
+
+If memory still runs out, set `BB_NUMBER_THREADS` to `1` and both `PARALLEL_MAKE`
+values to `-j 1`. Lower parallelism increases build time. A single task can still
+need more memory than the host has.
+
+</Accordion>
+
+
+
+Verify the effective configuration:
+
+```bash
+bitbake-layers show-recipes isaac-os demo-image-isaac-os
+bitbake-getvar MACHINE
+bitbake-getvar DISTRO
+bitbake-getvar TEGRA_DEFAULT_KERNEL
+bitbake-getvar -r "$IMAGE_TARGET" --value DISTRO_FEATURES | tr ' ' '\n' | sort -u
+bitbake-getvar -r "$IMAGE_TARGET" --value IMAGE_INSTALL | tr ' ' '\n' | sort -u
+bitbake-getvar -r "$IMAGE_TARGET" --value UBOOT_EXTLINUX_KERNEL_ARGS
+bitbake-getvar -r "$IMAGE_TARGET" --value ROOTFSPART_SIZE
+bitbake-getvar -r "$IMAGE_TARGET" --value TEGRA_EXTERNAL_DEVICE_SECTORS
+```
+
+Expect:
+
+- Machine `jetson-agx-thor-devkit` and distro `tegrademo-extended`.
+- Kernel `linux-noble-nvidia-tegra-rt`.
+- Distro feature `ptest` and the isolation kernel arguments above.
+- Image packages `isaac-os`, `isaac-os-ptest`, `isaac-os-host-tuning`, and
+  `nsight-systems`.
+
+The `isaac-os-ptest` package supplies the preflight, profiling, and benchmark
+helper scripts. You do not need to run the test suites. Removing the package
+removes these tools.
+
+<Accordion title="Fix AppArmor user-namespace errors on Ubuntu 24.04">
+
+If BitBake reports this error on the build host:
+
+```text
+ERROR: User namespaces are not usable by BitBake, possibly due to AppArmor.
+```
+
+Check the host restriction:
+
+```bash
+sysctl kernel.apparmor_restrict_unprivileged_userns
+```
+
+If the value is `1`, configure a BitBake exception as in the
+[Holoscan Yocto tutorial](https://github.com/nvidia-holoscan/holoscan-tutorials/tree/main/tutorials/yocto-demo-image).
+See the [Ubuntu 24.04 user-namespace restrictions](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions)
+for background. Keep running BitBake as an ordinary user.
+
+<Warning>
+This profile permits user namespaces for any executable whose path matches
+`/**/bitbake/bin/bitbake`. Any local user can create a matching path. Use it only
+on a trusted build host. The system-wide restriction stays enabled.
+</Warning>
+
+Create and load the profile if it does not already exist:
+
+```bash
+if sudo test -e /etc/apparmor.d/bitbake || sudo test -L /etc/apparmor.d/bitbake; then
+  echo 'Existing BitBake profile found. Review it before continuing.'
+else
+  sudo tee /etc/apparmor.d/bitbake >/dev/null <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+
+profile bitbake /**/bitbake/bin/bitbake flags=(unconfined) {
+  userns,
+}
+EOF
+  sudo apparmor_parser -r /etc/apparmor.d/bitbake
+fi
+```
+
+Inspect the profile and confirm that its declared name appears in the loaded
+profiles:
+
+```bash
+sudo cat /etc/apparmor.d/bitbake
+sudo aa-status
+```
+
+An existing profile must match your BitBake executable and allow `userns,`.
+If it is suitable but not loaded, load it and check again:
+
+```bash
+sudo apparmor_parser -r /etc/apparmor.d/bitbake
+sudo aa-status
+```
+
+If the existing policy does not allow BitBake's user namespaces, have the host
+administrator review it. Do not overwrite it. Retry the failed BitBake command
+after the profile is loaded.
+
+Only if you created this profile, unload and remove it when you no longer need
+this host for BitBake builds:
+
+```bash
+sudo apparmor_parser -R /etc/apparmor.d/bitbake && \
+  sudo rm /etc/apparmor.d/bitbake
+```
+
+</Accordion>
+
+<Accordion title="Resume a build in a new shell">
+
+From the checkout root:
+
+```bash
+RELEASE_TAG='<same image tag selected when fetching the release>'
+BUILDDIR=$(pwd)/build
+. layers/oe-init-build-env "$BUILDDIR"
+IMAGE_TARGET=demo-image-isaac-os
+```
+
+An existing build keeps `conf/`. Use a fresh directory for a different machine
+or distro.
+
+</Accordion>
+
+## Build the image
+
+```bash
+bitbake "$IMAGE_TARGET"
+DEPLOY_DIR="$BUILDDIR/tmp/deploy/images/jetson-agx-thor-devkit"
+FLASH_ARCHIVE="$DEPLOY_DIR/$IMAGE_TARGET-jetson-agx-thor-devkit.rootfs.tegraflash-tar.zst"
+ls -lh "$FLASH_ARCHIVE"
+grep -E '^(isaac-os(-ptest|-host-tuning)?|nsight-systems) ' \
+  "$DEPLOY_DIR/$IMAGE_TARGET-jetson-agx-thor-devkit.rootfs.manifest"
+```
+
+Expect all tasks to succeed, a flash archive, and the four packages above in the
+manifest. Building only `isaac-os` produces packages, not a bootable image.
+
+<Note>
+During iterative builds, tasks previously forced with `bitbake -f` or invalidated
+with `bitbake -C` can produce warnings such as these. The paths below are generic:
+
+```text
+WARNING: /path/to/tegra-demo-distro/layers/meta-tegra/recipes-bsp/tegra-binaries/tegra-libraries-core_39.2.1.bb:do_fetch is tainted from a forced run
+WARNING: /path/to/tegra-demo-distro/layers/meta-tegra-community/dynamic-layers/meta-iceoryx2/recipes-holoscan/holoscan-sdk/holoscan-sdk_5.1.0.bb:do_fetch is tainted from a forced run
+```
+
+BitBake records that the task was forced. The warning can remain in later
+incremental builds and can cause dependent tasks to rebuild. It does not by
+itself mean the build failed. If you deliberately forced the task, keep the
+warning with the build logs and confirm that all build tasks succeed. Investigate
+unexpected forced tasks and any errors separately. Use `bitbake "$IMAGE_TARGET"`
+for normal incremental builds; forcing tasks is not required.
+</Note>
+
+Create the directory that holds your results. The benchmark pages copy target
+results here:
+
+```bash
+HOST_RESULT_DIR="$(dirname "$BUILDDIR")/yocto-results"
+mkdir -p "$HOST_RESULT_DIR"
+printf 'HOST_RESULT_DIR=%s\n' "$HOST_RESULT_DIR"
+```
+
+<Accordion title="Save build provenance">
+
+Save these records to match benchmark results to the image that produced them:
+
+```bash
+: "${RELEASE_TAG:?Set RELEASE_TAG to the image tag selected when fetching the release}"
+printf '%s\n' "$RELEASE_TAG" > "$HOST_RESULT_DIR/image-tag.txt"
+git -C "$BUILDDIR/.." rev-parse HEAD > "$HOST_RESULT_DIR/distro-revision.txt"
+git -C "$BUILDDIR/.." submodule status --recursive > "$HOST_RESULT_DIR/layer-revisions.txt"
+git -C "$BUILDDIR/../repos/meta-iceoryx2" rev-parse HEAD \
+  > "$HOST_RESULT_DIR/iceoryx2-revision.txt"
+cp "$DEPLOY_DIR/$IMAGE_TARGET-jetson-agx-thor-devkit.rootfs.manifest" "$HOST_RESULT_DIR/"
+sha256sum "$FLASH_ARCHIVE" > "$HOST_RESULT_DIR/image-sha256.txt"
+bitbake-getvar -r isaac-os --value SRCREV > "$HOST_RESULT_DIR/isaac-os-srcrev.txt"
+```
+
+Another build in the same checkout overwrites these records, while earlier
+benchmark run directories remain. Use a new results directory for each image.
+Share only a redacted copy of your build configuration if it contains credentials.
+Do not archive expanded BitBake environments or credential-bearing fetch logs.
+
+</Accordion>
+
+## Extract the flash package
+
+In the same build-host shell:
+
+```bash
+FLASH_DIR=$(mktemp -d "$DEPLOY_DIR/tegraflash_image.XXXXXX")
+tar -C "$FLASH_DIR" -xf "$FLASH_ARCHIVE"
+test -x "$FLASH_DIR/initrd-flash"
+find "$FLASH_DIR" -type f \( -name '*.xml' -o -name '*.xml.in' \) -print
+```
+
+Use a fresh extraction directory for every image. Check the generated layout:
+both 128 GiB root slots and the remaining partitions must fit the NVMe capacity.
+
+## Put the target in recovery mode
+
+Connect both USB data cables from the build host to the target:
+
+| Target port | Purpose |
+| --- | --- |
+| **5a**, beside HDMI | Recovery flashing and USB device-mode networking |
+| **8**, behind the lid cover | Board automation and UART console |
+
+See the [hardware layout](https://docs.nvidia.com/jetson/agx-thor-devkit/user-guide/latest/hardware_layout.html)
+and the [board automation guide](https://docs.nvidia.com/jetson/archives/r39.2.1/DeveloperGuide/AT/BoardAutomation.html).
+Check that the host sees the board automation device, then find the tool in the
+current build:
+
+```bash
+lsusb -d 0955:7045
+BOARDCTL=$(find "$BUILDDIR/tmp/work-shared" \
+  -path '*/Linux_for_Tegra/tools/board_automation/boardctl' -print)
+```
+
+Expect an NVIDIA Tegra On-Platform Operator device. If it is missing, check the
+port 8 cable. If the search finds several paths, set `BOARDCTL` to the one from
+your build. Confirm the connected target and your backups, then enter recovery:
+
+```bash
+sudo "$BOARDCTL" -t thor-jetson-devkit recovery
+```
+
+Wait for `IN RECOVERY MODE`. Do not issue power-control commands during flashing.
+Check that the host sees the recovery device:
+
+```bash
+lsusb | grep -i APX
+```
+
+Expect an NVIDIA APX device. If it is missing, check the port 5a cable and the
+recovery state. Do not flash until the device appears.
+
+## Flash the image
+
+<Warning>
+Flashing overwrites target boot and root storage. Confirm the connected device,
+your backups, the selected image, and the generated partition layout first.
+</Warning>
+
+```bash
+(cd "$FLASH_DIR" && sudo ./initrd-flash --debug)
+```
+
+Run the command from the extracted directory, because the script reads companion
+files there. Expect exit status zero and `Flashing finished Successfully!!`. Keep
+the output and `log.initrd-flash.*`. Do not remove USB or power during writes.
+Then restart the target:
+
+```bash
+sudo "$BOARDCTL" -t thor-jetson-devkit power_on
+```
+
+## Connect over SSH
+
+<Warning>
+The demo image allows SSH login as `root` without a password, on all network
+interfaces. If the target is reachable on a shared Ethernet or Wi-Fi network,
+other users on that network can log in as `root` and take full control of the
+device.
+</Warning>
+
+Keep the port 5a USB connection for device-mode networking. On the build host,
+check that the USB adapter has `192.168.55.100`, then connect:
+
+```bash
+ip -4 -brief address
+ping -c 4 192.168.55.1
+ssh root@192.168.55.1
+```
+
+SSH can ask you to accept the target's host-key fingerprint. This confirms the
+target's identity and is separate from passwordless root login.
+
+<Accordion title="Reconnect after reflashing changes the host key">
+
+Reflashing can change the host key. If SSH reports
+`REMOTE HOST IDENTIFICATION HAS CHANGED`, confirm that the USB cable connects to
+the intended target and that the change is expected. Then run these commands on
+the build host as the user who opens the SSH connection:
+
+```bash
+ssh-keygen -R 192.168.55.1
+ssh root@192.168.55.1
+```
+
+The first command removes saved host-key entries for this address. Reconnecting
+lets you accept the new key. If you did not reflash the kit or cannot explain the
+change, verify the new fingerprint through a trusted source first.
+
+</Accordion>
+
+In the target SSH shell, check the image:
+
+```bash
+cat /etc/os-release
+uname -a
+ip -brief address
+findmnt -T /data -o TARGET,SOURCE,FSTYPE,OPTIONS
+df -h /data
+```
+
+Check the image identity and that `/data` is writable and persistent. Keep results
+in `/data/test-results`. `/var/tmp` can be RAM-backed and loses data on reboot.
+
+## Prepare the target for benchmarks
+
+Run the target commands as root over SSH. The demo image includes
+`isaac-os-host-tuning`, which applies OS tuning at every boot. Normally you do not
+need to tune the OS before a benchmark run, and no manual restoration is needed
+after one.
+
+<Accordion title="What the image tunes at boot">
+
+| Setting | Boot behavior |
+| --- | --- |
+| CPU isolation | Kernel arguments reserve CPUs 0-7 for housekeeping and isolate CPUs 8-13. |
+| Power mode | The image defaults to T5000 120 W mode 1. A later selection persists across reboots. |
+| Clocks and CPU governor | `isaac-os-host-tuning.service` sets the performance governor and runs `jetson_clocks`. |
+| GPU runtime power | The tuning service sets available GPU engine power controls to `on`. |
+| IRQ and unbound-workqueue CPU masks | The tuning service sets both masks to CPUs 0-7. |
+| Real-time CPU budget and timer migration | The sysctl configuration sets `kernel.sched_rt_runtime_us=-1` and `kernel.timer_migration=0`. |
+| Desktop | The image boots to `multi-user.target`. |
+
+For individual settings and manual corrections, see
+[Optimize your host](/isaac-os/how-to/optimize-your-host).
+
+</Accordion>
+
+### Verify the image after boot
+
+Check the installed applications, tools, and tuning service:
+
+```bash
+cd /opt/nvidia/isaac-os
+test -x bin/robot_control_benchmark
+test -x bin/mock_gr00t_n1_7_wbc_g1
+PTEST_SOURCE=/usr/lib/isaac-os/ptest/source
+BENCH=$PTEST_SOURCE/tools/benchmarks/yocto_benchmark.py
+test -r "$BENCH"
+test -r "$PTEST_SOURCE/tools/host_preflight.py"
+test -r "$PTEST_SOURCE/tools/profiling/data_flow_tracking.py"
+command -v taskset tegrastats python3
+systemctl is-enabled isaac-os-host-tuning.service
+systemctl status isaac-os-host-tuning.service --no-pager
+python3 "$PTEST_SOURCE/tools/host_preflight.py" --verbose
+sysctl kernel.timer_migration
+```
+
+Expect:
+
+- The tuning service is enabled and `active (exited)`. It is a one-shot service
+  that applies settings and exits.
+- No preflight failures or warnings. The preflight checks RT support, online
+  CPUs 0-13, isolated CPUs 8-13, IRQ and workqueue masks on CPUs 0-7, an
+  inactive desktop, and fixed clocks in 120 W mode.
+- `kernel.timer_migration = 0`.
+
+### Before each benchmark run
+
+The shared runner checks persistent storage and the host configuration. It runs
+readiness and the measured workload, collects provenance and hardware evidence,
+and stops its own subprocesses on completion, failure, timeout, or interruption.
+Each invocation creates a unique run directory and prints its absolute path. The
+runner sets application thread placement, scheduling, and GPU options. It does not
+reapply OS tuning. Robot-control raw observations are validated on the target.
+GR00T/WBC captures need the workstation analysis step.
+
+Fix changed settings or failed checks before you measure. For example, another
+workload can start the desktop, or someone can select a different power mode. A
+reboot reapplies the image's tuning but does not undo a changed power-mode
+selection. After a reboot, repeat the checks above.
+
+If the tuning service is missing or failed, read its boot log:
+
+```bash
+journalctl -b -u isaac-os-host-tuning.service --no-pager
+```
+
+The preflight is a snapshot. Also inspect `/proc/interrupts` under load, because
+CPU masks do not guarantee that all interrupts stay on housekeeping CPUs.
+
+## Run the benchmarks
+
+Run both mock-hardware benchmarks:
+
+1. [Robot-control benchmark: Run on Yocto](/isaac-os/reference/applications/robot-control-benchmark#run-on-yocto):
+   readiness, a 15-minute CPU-IK measurement, analysis, and result copying.
+2. [GR00T/WBC benchmark: Run on Yocto](/isaac-os/reference/applications/gr00t-n1-7-wbc-g1/benchmark#run-on-yocto):
+   readiness, a 15-minute capture, result copying, and workstation analysis.
+
+Each guide provides the short invocation, required inputs, expected terminal
+output, and validation criteria. Keep each complete result directory, including
+its `analysis-tools/` bundle, with the image checksum, manifest, and source
+revisions. A completed GR00T capture is not a validation pass until workstation
+analysis succeeds. Copy all results before you reflash.

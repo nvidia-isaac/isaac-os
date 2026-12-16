@@ -19,6 +19,10 @@ ai-search:
 
 title: Isaac OS Documentation
 
+navbar-links:
+  - type: github
+    value: https://github.com/nvidia-isaac/isaac-os
+
 versions:
   - display-name: Latest
     path: ./index.yml

@@ -26,8 +26,7 @@
 #include <holoscan/core/temporal_contract.hpp>
 #include <holoscan/logger/logger.hpp>
 #include <holoscan/memory/tensor_storage.hpp>
-
-#include "common/image_schema/image_schema.h"
+#include <holoscan/robotics/schemas/image_schema/image_schema.h>
 
 namespace isaac::os::ros2_bridge_reference {
 

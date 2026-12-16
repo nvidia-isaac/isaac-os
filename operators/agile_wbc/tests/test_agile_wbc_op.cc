@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -18,6 +19,7 @@
 #include <gtest/gtest.h>
 #include <holoscan/core/compile.hpp>
 #include <holoscan/core/execution_context.hpp>
+#include <holoscan/core/execution_plan.hpp>
 #include <holoscan/core/graph.hpp>
 #include <holoscan/core/operator.hpp>
 #include <holoscan/core/operator_spec.hpp>
@@ -32,6 +34,10 @@ namespace {
 
 using namespace std::chrono_literals;
 inline constexpr std::size_t kTestSdkJointCount = 43U;
+inline constexpr float kTestOrientationX = 0.1F;
+inline constexpr float kTestOrientationY = 0.2F;
+inline constexpr float kTestOrientationZ = 0.3F;
+inline constexpr float kTestOrientationW = 0.4F;
 
 WbcParams make_test_params() {
   WbcParams params;
@@ -139,7 +145,9 @@ class StateSource final : public holoscan::Operator<> {
       joint_state_message.position[index] = static_cast<float>(index + 1U) * 0.01F;
       joint_state_message.velocity[index] = -static_cast<float>(index + 1U) * 0.02F;
     }
-    imu_message.orientation = holoscan::schema::Quaternionf{1.0F, 0.0F, 0.0F, 0.0F};
+    // Every component differs, so a transposed orientation changes the quaternion stub's output.
+    imu_message.orientation = holoscan::schema::Quaternionf{kTestOrientationX, kTestOrientationY,
+                                                            kTestOrientationZ, kTestOrientationW};
     auto capture_time = context.clock().now();
     if (!capture_time) {
       return holoscan::make_unexpected(std::move(capture_time).error());
@@ -264,6 +272,50 @@ TEST(AgileWbc, EmitsExpectedCommand) {
       EXPECT_FLOAT_EQ(result->position[index], 0.5F);
       EXPECT_FLOAT_EQ(result->kp[index], 40.0F);
       EXPECT_FLOAT_EQ(result->kd[index], 4.0F);
+    }
+  }
+}
+
+TEST(AgileWbc, BindsTheOrientationInTheConfiguredOrder) {
+  struct OrderCase {
+    const char* order;
+    std::array<float, 4U> expected;
+  };
+  const std::array cases{
+      OrderCase{"wxyz",
+                {kTestOrientationW, kTestOrientationX, kTestOrientationY, kTestOrientationZ}},
+      OrderCase{"xyzw",
+                {kTestOrientationX, kTestOrientationY, kTestOrientationZ, kTestOrientationW}},
+  };
+  for (const OrderCase& test_case : cases) {
+    SCOPED_TRACE(test_case.order);
+    WbcParams params = make_test_params();
+    params.onnx_path = ISAAC_WBC_QUAT_TEST_MODEL;
+    params.quat_order = test_case.order;
+    CommandCapture::reset();
+
+    holoscan::Graph graph{"agile-wbc-orientation-test"};
+    const auto source = graph.op<StateSource>("source");
+    auto wbc = graph.op<AgileWbcOp>("agile_wbc");
+    const auto sink = graph.op<CommandSink>("sink");
+    wbc.set_params(params);
+    graph.add_flow(source->joint_state, wbc->joint_state);
+    graph.add_flow(source->imu, wbc->imu);
+    graph.add_flow(wbc->command, sink->command);
+    graph.set_default_clock(graph.add_clock<holoscan::RealtimeClock>("clock"));
+
+    const holoscan::ExecutionPlan plan = holoscan::compile(graph);
+    ASSERT_TRUE(plan.ok()) << plan.json();
+    holoscan::RunSession session = holoscan::run_async(plan);
+    const auto result = CommandCapture::wait_for(2U);
+    session.request_stop();
+    session.wait();
+
+    ASSERT_TRUE(result.has_value());
+    ASSERT_EQ(result->position.size(), kTestSdkJointCount);
+    // The quaternion stub exposes the bound orientation as its first four positions.
+    for (std::size_t index = 0; index < test_case.expected.size(); ++index) {
+      EXPECT_FLOAT_EQ(result->position[index], test_case.expected[index]) << index;
     }
   }
 }

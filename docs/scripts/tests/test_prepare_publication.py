@@ -17,8 +17,10 @@ class PreparationTest(unittest.TestCase):
         content = """[Ordinary](/guide)
 ```mdx
 <Prompt>[Example](/example)</Prompt>
+<llms-only>[Example](/example)</llms-only>
 ```
 `<Prompt>[Inline](/inline)</Prompt>`
+`<llms-only>[Inline](/inline)</llms-only>`
 <Prompt title="Empty" />
 [Between](/ordinary)
 <Prompt title="✨ Agent prompt: Test" hidePrompt actions={["cursor"]}>
@@ -34,6 +36,11 @@ class PreparationTest(unittest.TestCase):
 <llms-ignore>
 <Prompt>[Second](/version/other)</Prompt>
 </llms-ignore>
+<llms-only>
+[For agents](/isaac-os/for-agents)
+[Guide](</version/guide?view=full#usage> "Guide")
+[Skill](https://github.com/example/repo/blob/v1/skills/test/SKILL.md)
+</llms-only>
 """
         result = publication.resolve_prompt_links(content, 'https://docs.example.com/base')
         expected = (

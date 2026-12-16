@@ -11,7 +11,7 @@ target_include_directories(so101_sinus_motion_sim_op PUBLIC ${PROJECT_SOURCE_DIR
 target_link_libraries(so101_sinus_motion_sim_op
   PUBLIC
     holoscan::core
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
 )
 
 add_executable(so101_sinus_motion_sim main.cc)
@@ -24,6 +24,7 @@ target_link_libraries(so101_sinus_motion_sim
     holoscan::config
     holoscan::config_io
     holoscan::core
+    holoscan::sensor_io
     holoscan::visualization::op_holoviz
     isaac::operators::ucxx_ops
     so101_sinus_motion_sim_op

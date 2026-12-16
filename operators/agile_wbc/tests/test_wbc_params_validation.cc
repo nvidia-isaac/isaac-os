@@ -96,6 +96,8 @@ TEST(WbcParamsValidation, RejectsInvalidRelationships) {
                         params.history_terms.back().input_name;
                   },
                   "output_name"},
+      InvalidCase{"unknown quaternion order", [](WbcParams& params) { params.quat_order = "zyxw"; },
+                  "quat_order"},
       InvalidCase{"unknown last actions input",
                   [](WbcParams& params) { params.last_actions_input_name = "missing"; },
                   "last_actions_input_name"},

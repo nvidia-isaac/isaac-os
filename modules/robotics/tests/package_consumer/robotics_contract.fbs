@@ -1,0 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+include "matrix3x4d.fbs";
+include "joint_state_cpu.fbs";
+
+namespace robotics_contract;
+
+table Snapshot {
+  transform: isaac.Matrix3x4d;
+  joints: isaac.JointStateCpu;
+}
+
+root_type Snapshot;
+file_identifier "RBCT";

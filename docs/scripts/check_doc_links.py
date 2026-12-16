@@ -36,6 +36,7 @@ Usage (from the Isaac OS repository root):
   python3 docs/scripts/check_doc_links.py
   python3 docs/scripts/check_doc_links.py --docs-root docs
   python3 docs/scripts/check_doc_links.py --local-files-only
+  python3 docs/scripts/check_doc_links.py --local-files-only --files skills/example/SKILL.md
 """
 
 from __future__ import annotations
@@ -367,15 +368,24 @@ def _check_local_target(target: str, source: Path, public_root: Path) -> str | N
     return None
 
 
-def check_local_file_links(public_root: Path) -> list[Finding]:
+def check_local_file_links(public_root: Path, sources: list[Path] | None = None) -> list[Finding]:
     """Check local targets and reject published guide routes in Markdown.
 
     MDX guide routes are handled by :func:`check`; this pass checks paths that
     GitHub and local Markdown renderers resolve as files, including targets moved or
     deleted elsewhere in the repository.
+    Explicit sources bypass discovery exclusions without scanning other Markdown files.
     """
     public_root = public_root.resolve()
-    sources = _markdown_sources(public_root)
+    if sources is None:
+        sources = _markdown_sources(public_root)
+    else:
+        sources = sorted({(public_root / source).resolve() for source in sources})
+        for source in sources:
+            if not source.is_relative_to(public_root):
+                raise ValueError(f'Markdown source escapes the repository tree: {source}')
+            if not source.is_file() or source.suffix not in ('.md', '.mdx'):
+                raise ValueError(f'Markdown source not found or unsupported: {source}')
     findings: list[Finding] = []
 
     for source in sources:
@@ -660,8 +670,16 @@ def main() -> int:
         action='store_true',
         help='Check local targets in every authored Markdown file under the repository root.',
     )
+    parser.add_argument(
+        '--files',
+        type=Path,
+        nargs='+',
+        help='Check only these Markdown sources, including skills; requires --local-files-only.',
+    )
     parser.add_argument('--published', action='store_true', help='reject unresolved source links')
     args = parser.parse_args()
+    if args.files is not None and not args.local_files_only:
+        parser.error('--files requires --local-files-only')
 
     docs_root = args.docs_root.expanduser().resolve()
     if not docs_root.is_dir():
@@ -670,7 +688,7 @@ def main() -> int:
 
     try:
         if args.local_files_only:
-            findings = check_local_file_links(docs_root.parent)
+            findings = check_local_file_links(docs_root.parent, args.files)
         else:
             fern_dir = (args.fern_dir or docs_root / 'fern').expanduser().resolve()
             findings = check(

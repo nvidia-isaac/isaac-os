@@ -24,6 +24,7 @@
 #include <holoscan/core/temporal_contract.hpp>
 #include <holoscan/sensor_io/sensor_schema_package.hpp>
 
+#include "common/quaternion/quaternion_conversion.h"
 #include "common/tensorrt_engine/tensorrt_engine.h"
 #include "joint_command_cpu_schema_traits.h"
 #include "joint_state_cpu_schema_traits.h"
@@ -52,6 +53,7 @@ class AgileWbcOp final : public holoscan::Operator<WbcParams> {
 
  private:
   bool velocity_from_teleop_{};
+  QuaternionOrder quat_order_{QuaternionOrder::kWxyz};
 
   std::unique_ptr<isaac::TensorRTEngine> tensorrt_engine_;
 

@@ -15,15 +15,16 @@ target_include_directories(gr00t_n1_7_fused_op PUBLIC ${PROJECT_SOURCE_DIR})
 target_link_libraries(gr00t_n1_7_fused_op
   PRIVATE
     CUDA::cuda_driver
+    isaac::common::joint_mapping
   PUBLIC
     CUDA::cudart
     CUDA::curand
-    holoscan::core
-    isaac::common::tensorrt_engine
-    isaac::common::joint_command_chunk_cpu
-    isaac::common::joint_cpu_messages
-    matx::matx
     TensorRT::nvinfer
+    holoscan::core
+    holoscan::robotics::schemas::joint
+    isaac::common::joint_command_chunk_cpu
+    isaac::common::tensorrt_engine
+    matx::matx
 )
 # Preserve an explicit configure-time architecture even when SDK imports shadow the variable.
 get_property(_gr00t_cuda_architectures CACHE CMAKE_CUDA_ARCHITECTURES PROPERTY VALUE)

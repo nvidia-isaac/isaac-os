@@ -14,12 +14,12 @@
 #include <string_view>
 #include <thread>
 
-#include "holoscan/core/compile.hpp"
-#include "holoscan/core/diagnostic.hpp"
-#include "holoscan/core/run.hpp"
 #include <fmt/format.h>
+#include <holoscan/core/compile.hpp>
+#include <holoscan/core/diagnostic.hpp>
+#include <holoscan/core/run.hpp>
+#include <holoscan/robotics/recording/mcap_logger/mcap_logger.h>
 
-#include "common/mcap_logger/mcap_logger.h"
 #include "reference_graph.h"
 
 namespace isaac::os::mcap_logger_reference {

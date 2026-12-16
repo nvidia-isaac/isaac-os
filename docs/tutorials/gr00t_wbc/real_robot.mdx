@@ -11,8 +11,6 @@ so this tutorial proceeds in stages: prepare the models and devices, check model
 execution without commands, then launch real mode, which moves the G1 through startup
 poses, and enable balance and manipulation for an apple-to-plate attempt.
 
-As of Isaac OS v0.11, only the bundled physical-G1 model is supported. Other GR00T
-exports, including your own LEAPP exports, are not supported yet.
 </Note>
 
 ## Before you start
@@ -32,14 +30,19 @@ on Thor if you do not already have an Isaac OS checkout. Complete the
 shared build-and-run setup; it should exit after 100 commands without moving a robot.
 Run the following steps from the Isaac OS repository root.
 
-### Use the bundled ONNX models
+### Choose your ONNX models
 
-The build downloads the bundled physical-G1 models: five ONNX models and their
-external weight files, with a 16-step decoded action horizon. Do not export a new
-policy for this tutorial. A simulation policy is not a substitute. Isaac OS loads
-ONNX using its own model YAML; it does not ingest LEAPP metadata. The
-[model handoff contract](/isaac-os/reference/applications/gr00t-n1-7-wbc-g1#model-export-contract)
-lists the interfaces and mappings.
+Start with the bundled physical-G1 ONNX models downloaded by the build. To use
+your own policy, follow the
+[GR00T End-to-End Reference Workflow LEAPP export guide](https://nvidia-isaac.github.io/GR00T-E2E-Reference-Workflow/real-robot-workflow/real-leapp-export.html)
+with the Isaac OS export settings. The abbreviated
+[Isaac OS export steps](/isaac-os/tutorials/gr00t-wbc/export) are also available.
+
+The bundle must support Isaac OS TensorRT execution and match the
+[model contract](/isaac-os/reference/applications/gr00t-n1-7-wbc-g1#model-export-contract):
+tensor interfaces, preprocessing, state and action joint ordering, action
+semantics and timing. This profile uses a 16-step decoded action horizon.
+Other profiles can require binding or configuration changes, or custom operators.
 
 ### Prepare your robot setup
 
@@ -61,15 +64,26 @@ Keep the workspace clear before launch and review
 The enable keys and Ctrl+C are not an emergency stop.
 </Warning>
 
-## 1. Build and copy the bundled models
+## 1. Build and prepare the models
 
 ```bash
 ./isaac_os build gr00t_n1_7_wbc_g1
 mkdir -p deployment/gr00t-real/policy
-./isaac_os run-container -- cp -aL \
-  data/gr00t_n1_7/g1_apple_to_plate/. deployment/gr00t-real/policy/
 cp operators/gr00t_n1_7/config/n1_7_g1.yaml deployment/gr00t-real/model.yaml
 cp applications/gr00t_n1_7_wbc_g1/config/control.yaml deployment/gr00t-real/control.yaml
+```
+
+Copy the provided physical-G1 bundle after the build:
+
+```bash
+./isaac_os run-container -- cp -aL \
+  data/gr00t_n1_7/g1_apple_to_plate/. deployment/gr00t-real/policy/
+```
+
+Or copy your compatible ONNX bundle to Thor, then replace the source path:
+
+```bash
+cp -aL /absolute/path/to/exported-gr00t/. deployment/gr00t-real/policy/
 ```
 
 Use the same cache mounts as the build. Copying inside the container resolves
@@ -83,7 +97,7 @@ In `deployment/gr00t-real/model.yaml`, replace the directory prefix
 `data/gr00t_n1_7/g1_apple_to_plate/` in all five `gr00t_n1_7.models[].path`
 entries with `deployment/gr00t-real/policy/`. These entries select
 `preprocess_video.onnx`, `preprocess_state.onnx`, `backbone.onnx`,
-`action_head.onnx` and `decode_action.onnx`. Leave bindings unchanged. Paths resolve from the repository root inside the container.
+`action_head.onnx` and `decode_action.onnx`. Leave bindings unchanged for a bundle that matches this model contract. Paths resolve from the repository root inside the container.
 `--model-config-path` below selects `deployment/gr00t-real/model.yaml`.
 
 ## 2. Configure the devices
@@ -187,9 +201,13 @@ covers keyboard selection and gamepad mappings.
 ```
 
 Wait for model initialization and a successful finite run. Resolve missing files,
-binding/shape errors and unmapped joints before hardware use. This checks the
-models' execution with synthetic inputs; it does not check the camera, balance,
-joint semantics or physical task success.
+binding/shape errors and unmapped joints before hardware use. This checks model
+execution with synthetic inputs; it does not check the camera, balance, joint
+semantics or physical task success.
+
+Before launching real mode, verify that the checkpoint's state and action joint
+orders match `gr00t_n1_7.state_output_spec` and `gr00t_n1_7.input_spec` in your
+application configuration, especially the hands.
 
 <Accordion title="⚠️ Model initialization fails">
 
@@ -276,7 +294,7 @@ startup routine and requires fresh enables.
 
 <Accordion title="❓ What should I record for each trial?">
 
-Record the Isaac OS commit (`git rev-parse HEAD`), model identity,
+Record the Isaac OS commit (`git rev-parse HEAD`), checkpoint/export identity,
 configuration, hardware, and pickup and placement outcomes. Record later movement
 off the plate separately from successful placement. Simulation or Isaac ROS
 results do not establish this controller's physical success rate.

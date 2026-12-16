@@ -17,9 +17,9 @@
 #include <holoscan/core/operator.hpp>
 #include <holoscan/core/operator_spec.hpp>
 #include <holoscan/logger/logger.hpp>
+#include <holoscan/robotics/schemas/image_schema/image_schema.h>
 
 #include "applications/ros2_bridge_reference/image_generator_op.h"
-#include "common/image_schema/image_schema.h"
 
 namespace isaac::os::ros2_bridge_reference {
 

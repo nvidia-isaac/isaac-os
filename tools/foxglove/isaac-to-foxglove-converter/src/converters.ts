@@ -318,7 +318,7 @@ function decodeHoloscanSchemaImageMetadata(metadata: Uint8Array):
 //
 // Pixel bytes come from tensors[0].data (Foxglove's own generic decode of TensorFrame's own
 // schema, already a plain Uint8Array) -- NOT from anything inside the decoded Image metadata.
-// ImageTensorFieldContract (common/image_schema) transports Image's tensor field
+// ImageTensorFieldContract (holoscan/robotics/schemas/image.hpp) transports Image's tensor field
 // out-of-band, so the Image table's own `data` field is never populated on the wire.
 export function convertTensorFrameImageToFoxgloveRawImage(inputMessage: unknown): unknown {
   const frame = inputMessage as TensorFrameInput;

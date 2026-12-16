@@ -1,0 +1,39 @@
+{
+  "$schema": "urn:holoscan:application:v1",
+  "application": {
+    "authors": [
+      {
+        "affiliation": "NVIDIA",
+        "name": "NVIDIA Corporation"
+      }
+    ],
+    "changelog": {},
+    "description": "Finite installed-package consumer that creates two pose frames, writes two transforms, and checks their interpolated translation. Returns a nonzero exit code on failure.",
+    "holoscan_sdk": {
+      "minimum_required_version": "5.1.0",
+      "tested_versions": []
+    },
+    "language": [
+      "C++"
+    ],
+    "modes": {
+      "default": {
+        "description": "Run the finite pose-tree interpolation check against the installed Robotics package.",
+        "run": {
+          "command": "<holohub_app_bin>/robotics_pose_tree_example",
+          "workdir": "holohub_app_bin"
+        }
+      }
+    },
+    "name": "pose_tree",
+    "platforms": [],
+    "ranking": 0,
+    "requirements": {},
+    "tags": [
+      "example",
+      "pose_tree",
+      "robotics"
+    ],
+    "version": "0.1.0"
+  }
+}

@@ -35,11 +35,11 @@
 #include <holoscan/core/tensor_output_loan.hpp>
 #include <holoscan/logger/logger.hpp>
 #include <holoscan/params/config.hpp>
+#include <holoscan/robotics/pose_tree/pose_tree.hpp>
 #include <holoscan/sensor_io/provenance.hpp>
 #include <holoscan/time/realtime_clock.hpp>
 #include <holoscan/visualization/holoviz_op.hpp>
 
-#include "common/pose_tree/pose_tree.hpp"
 #include "operators/camera_info/camera_info_op.h"
 #include "operators/cuvslam/cuvslam_op.h"
 #include "operators/image_conversion/nv12_to_rgb_op.h"
@@ -180,8 +180,9 @@ void parse_options(CLI::App& app, Options& options, int argc, char** argv) {
 /// The tree is what relates the rig to its cameras from here on, so this is the only point where
 /// those numbers are read. They do not change while the run lasts, which is why they are written
 /// once here rather than republished with every frame.
-void place_camera_in_rig(isaac::os::pose_tree::PoseTree& tree, const std::string& rig_frame,
-                         const std::string& camera_frame, const std::vector<double>& translation,
+void place_camera_in_rig(holoscan::robotics::pose_tree::PoseTree& tree,
+                         const std::string& rig_frame, const std::string& camera_frame,
+                         const std::vector<double>& translation,
                          const std::vector<double>& rotation_wxyz) {
   if (translation.size() != 3U || rotation_wxyz.size() != 4U) {
     throw std::runtime_error(
@@ -200,10 +201,12 @@ void place_camera_in_rig(isaac::os::pose_tree::PoseTree& tree, const std::string
   if (!tree.create_edges(rig.value(), camera.value())) {
     throw std::runtime_error("Unable to relate camera '" + camera_frame + "' to the rig.");
   }
-  const isaac::os::pose_tree::Pose3d rig_t_camera{
-      isaac::os::pose_tree::SO3d::from_quaternion(isaac::os::pose_tree::Quaternion<double>(
-          rotation_wxyz[0], rotation_wxyz[1], rotation_wxyz[2], rotation_wxyz[3])),
-      isaac::os::pose_tree::Vector3<double>(translation[0], translation[1], translation[2])};
+  const holoscan::robotics::pose_tree::Pose3d rig_t_camera{
+      holoscan::robotics::pose_tree::SO3d::from_quaternion(
+          holoscan::robotics::pose_tree::Quaternion<double>(rotation_wxyz[0], rotation_wxyz[1],
+                                                            rotation_wxyz[2], rotation_wxyz[3])),
+      holoscan::robotics::pose_tree::Vector3<double>(translation[0], translation[1],
+                                                     translation[2])};
   // Time zero: the placement is fixed, so it holds for every instant the run can ask about.
   if (!tree.set(rig.value(), camera.value(), 0.0, rig_t_camera)) {
     throw std::runtime_error("Unable to place camera '" + camera_frame + "' in the rig.");
@@ -239,7 +242,7 @@ int run(const Options& options, holoscan::ManagedShutdownSignals& signals) {
 
   // One tree, owned here for the run. The graph copies the handle into every operator it builds,
   // so each holds a share of this one and it outlives all of them.
-  const auto pose_tree = std::make_shared<isaac::os::pose_tree::PoseTree>();
+  const auto pose_tree = std::make_shared<holoscan::robotics::pose_tree::PoseTree>();
   if (!pose_tree->init()) {
     HOLOSCAN_LOG_ERROR("Unable to prepare the tree of coordinate frames.");
     return 1;

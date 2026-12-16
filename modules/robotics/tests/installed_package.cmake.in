@@ -1,0 +1,353 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+cmake_minimum_required(VERSION 4.0)
+
+set(_module_binary_dir [==[@PROJECT_BINARY_DIR@]==])
+set(_producer_binary_dir [==[@CMAKE_BINARY_DIR@]==])
+set(_module_source_dir [==[@_robotics_test_repo_source_dir@]==])
+set(_test_source_dir [==[@CMAKE_CURRENT_SOURCE_DIR@]==])
+set(_test_binary_dir [==[@CMAKE_CURRENT_BINARY_DIR@]==])
+# Build-tree package redirects (for example CPM's Flatbuffers_DIR) do not
+# describe installed prerequisites and must never be inherited by the consumer.
+set(_upstream_prefixes)
+set(_candidate_prefixes [==[@CMAKE_PREFIX_PATH@]==])
+foreach(_prefix IN LISTS _candidate_prefixes)
+  cmake_path(IS_PREFIX _producer_binary_dir "${_prefix}" NORMALIZE _in_producer_build)
+  cmake_path(IS_PREFIX _module_source_dir "${_prefix}" NORMALIZE _in_producer_source)
+  if(NOT _in_producer_build AND NOT _in_producer_source)
+    list(APPEND _upstream_prefixes "${_prefix}")
+  endif()
+endforeach()
+set(_build_pose [==[@HOLOSCAN_ROBOTICS_BUILD_POSE_TREE@]==])
+set(_build_ros2 [==[@HOLOSCAN_ROBOTICS_BUILD_ROS2@]==])
+set(_build_schemas [==[@HOLOSCAN_ROBOTICS_BUILD_SCHEMAS@]==])
+
+# All removed paths are children of this test's own binary directory.
+set(_work "${_test_binary_dir}/installed-package-${ROBOTICS_TEST_CONFIG}")
+set(_original_prefix "${_work}/original-prefix")
+set(_relocated_prefix "${_work}/relocated-prefix")
+file(REMOVE_RECURSE "${_work}")
+file(MAKE_DIRECTORY "${_work}")
+
+function(_run_checked step)
+  execute_process(
+    COMMAND ${ARGN}
+    RESULT_VARIABLE _result
+    OUTPUT_VARIABLE _stdout
+    ERROR_VARIABLE _stderr
+    TIMEOUT 300
+  )
+  file(WRITE "${_work}/${step}.log" "${_stdout}\n${_stderr}")
+  if(NOT _result STREQUAL "0")
+    message(FATAL_ERROR
+      "${step} failed (${_result}). See ${_work}/${step}.log\n${_stdout}\n${_stderr}")
+  endif()
+endfunction()
+
+set(_config_args)
+if(ROBOTICS_TEST_CONFIG)
+  list(APPEND _config_args --config "${ROBOTICS_TEST_CONFIG}")
+endif()
+_run_checked(install "@CMAKE_COMMAND@" --install "${_module_binary_dir}"
+  ${_config_args} --component holoscan-robotics --prefix "${_original_prefix}")
+if(NOT EXISTS "${_original_prefix}/include/holoscan/robotics")
+  message(FATAL_ERROR "The holoscan-robotics install component did not install its public headers")
+endif()
+file(RENAME "${_original_prefix}" "${_relocated_prefix}")
+
+# Keep the consumer guide's reference link valid without the source checkout.
+set(_documentation_root "${_relocated_prefix}/@CMAKE_INSTALL_DATADIR@/holoscan-robotics")
+foreach(_document IN ITEMS README.md reference/schema_size_limits.md)
+  if(NOT EXISTS "${_documentation_root}/${_document}")
+    message(FATAL_ERROR "Installed package documentation is missing: ${_document}")
+  endif()
+endforeach()
+file(READ "${_documentation_root}/README.md" _installed_readme)
+string(FIND "${_installed_readme}" "(reference/schema_size_limits.md)" _limits_link)
+if(_limits_link EQUAL -1)
+  message(FATAL_ERROR "The installed consumer guide does not link to the schema size limits.")
+endif()
+
+# Recording dependencies must keep their redistribution notices in the package.
+# Internal OSRB tracking metadata is not part of the public installation.
+set(_license_root "${_relocated_prefix}/@CMAKE_INSTALL_DATADIR@/holoscan-robotics/licenses")
+set(_recording_licenses)
+if(@HOLOSCAN_ROBOTICS_BUILD_MCAP_LOGGER@)
+  list(APPEND _recording_licenses foxglove-sdk/license.txt foxglove-sdk/NOTICE.txt)
+endif()
+if(@HOLOSCAN_ROBOTICS_BUILD_MCAP_REPLAYER@)
+  list(APPEND _recording_licenses mcap/license.txt)
+endif()
+if(@HOLOSCAN_ROBOTICS_BUILT_RECORDING_VIDEO_CODECS@)
+  list(APPEND _recording_licenses
+    nvidia-video-codec-sdk/LicenseAgreement.pdf
+    nvidia-video-codec-sdk/NOTICE.txt
+    nvidia-video-codec-sdk/NOTICES.txt)
+endif()
+foreach(_license IN LISTS _recording_licenses)
+  if(NOT EXISTS "${_license_root}/${_license}")
+    message(FATAL_ERROR "Recording dependency license is missing: ${_license}")
+  endif()
+  file(SIZE "${_license_root}/${_license}" _license_size)
+  if(_license_size EQUAL 0)
+    message(FATAL_ERROR "Recording dependency license is empty: ${_license}")
+  endif()
+endforeach()
+file(GLOB_RECURSE _internal_metadata "${_license_root}/metadata.json")
+if(_internal_metadata)
+  message(FATAL_ERROR "Recording installation contains internal dependency tracking metadata")
+endif()
+
+# Reject absolute checkout/build paths in installed development files. These
+# checks supplement compiling the real headers; they are not fake SDK targets.
+file(GLOB_RECURSE _installed_files
+  "${_relocated_prefix}/*.cmake"
+  "${_relocated_prefix}/*.h"
+  "${_relocated_prefix}/*.hpp"
+)
+foreach(_file IN LISTS _installed_files)
+  file(READ "${_file}" _contents)
+  foreach(_forbidden IN ITEMS
+      "${_module_source_dir}" "${_producer_binary_dir}" "${_original_prefix}")
+    string(FIND "${_contents}" "${_forbidden}" _match)
+    if(NOT _match EQUAL -1)
+      message(FATAL_ERROR "Installed development file refers to ${_forbidden}: ${_file}")
+    endif()
+  endforeach()
+endforeach()
+
+# A library RUNPATH can hide a relocation bug while the producer build still
+# exists. Inspect dynamic entries rather than debug strings in the ELF file.
+if(NOT "@CMAKE_READELF@" STREQUAL "")
+  file(GLOB_RECURSE _installed_libraries "${_relocated_prefix}/*.so*")
+  foreach(_library IN LISTS _installed_libraries)
+    execute_process(COMMAND "@CMAKE_READELF@" --dynamic "${_library}"
+      RESULT_VARIABLE _result OUTPUT_VARIABLE _dynamic ERROR_VARIABLE _error)
+    if(NOT _result STREQUAL "0")
+      message(FATAL_ERROR "Cannot inspect installed library ${_library}: ${_error}")
+    endif()
+    foreach(_forbidden IN ITEMS
+        "${_module_source_dir}" "${_producer_binary_dir}" "${_original_prefix}")
+      string(FIND "${_dynamic}" "${_forbidden}" _match)
+      if(NOT _match EQUAL -1)
+        message(FATAL_ERROR "Installed library dynamic entry leaks ${_forbidden}: ${_library}")
+      endif()
+    endforeach()
+  endforeach()
+endif()
+
+file(COPY "${_test_source_dir}/package_consumer" DESTINATION "${_work}")
+set(_consumer_source "${_work}/package_consumer")
+set(_initial_cache "${_work}/consumer-cache.cmake")
+file(WRITE "${_initial_cache}"
+  "set(CMAKE_PREFIX_PATH [==[${_relocated_prefix};${_upstream_prefixes}]==] CACHE STRING \"\" FORCE)\n"
+  "set(CMAKE_CXX_COMPILER [==[@CMAKE_CXX_COMPILER@]==] CACHE FILEPATH \"\" FORCE)\n"
+  "set(CMAKE_BUILD_TYPE [==[${ROBOTICS_TEST_CONFIG}]==] CACHE STRING \"\" FORCE)\n"
+  "set(CMAKE_FIND_USE_PACKAGE_REGISTRY FALSE CACHE BOOL \"\" FORCE)\n"
+  "set(CMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY FALSE CACHE BOOL \"\" FORCE)\n"
+  "set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE CACHE BOOL \"\" FORCE)\n"
+  "set(ROBOTICS_EXPECT_PREFIX [==[${_relocated_prefix}]==] CACHE PATH \"\" FORCE)\n"
+  "set(ROBOTICS_FORBIDDEN_SOURCE [==[${_module_source_dir}]==] CACHE PATH \"\" FORCE)\n"
+  "set(ROBOTICS_FORBIDDEN_BUILD [==[${_producer_binary_dir}]==] CACHE PATH \"\" FORCE)\n"
+  "set(ROBOTICS_FORBIDDEN_PREFIX [==[${_original_prefix}]==] CACHE PATH \"\" FORCE)\n"
+  "set(ROBOTICS_EXPECT_SCHEMA_DIR [==[${_relocated_prefix}/@CMAKE_INSTALL_DATADIR@/holoscan-robotics/schemas]==] CACHE PATH \"\" FORCE)\n"
+  "set(ROBOTICS_BUILT_POSE [==[${_build_pose}]==] CACHE BOOL \"\" FORCE)\n"
+  "set(ROBOTICS_BUILT_ROS2 [==[${_build_ros2}]==] CACHE BOOL \"\" FORCE)\n"
+  "set(ROBOTICS_BUILT_SCHEMAS [==[${_build_schemas}]==] CACHE BOOL \"\" FORCE)\n"
+)
+
+# Preserve explicit prerequisite locations, never a robotics package location.
+# A consumer must still discover robotics through its relocated prefix alone.
+set(_dependency_hints
+  "Eigen3_DIR|@Eigen3_DIR@"
+  "FlatBuffers_DIR|@FlatBuffers_DIR@"
+  "Flatbuffers_DIR|@Flatbuffers_DIR@"
+  "Holoscan_DIR|@Holoscan_DIR@"
+  "ament_cmake_DIR|@ament_cmake_DIR@"
+  "cuda_buffer_DIR|@cuda_buffer_DIR@"
+  "flatbuffers_DIR|@flatbuffers_DIR@"
+  "fmt_DIR|@fmt_DIR@"
+  "geometry_msgs_DIR|@geometry_msgs_DIR@"
+  "nav_msgs_DIR|@nav_msgs_DIR@"
+  "rclcpp_DIR|@rclcpp_DIR@"
+  "sensor_msgs_DIR|@sensor_msgs_DIR@"
+)
+foreach(_hint IN LISTS _dependency_hints)
+  string(REPLACE "|" ";" _parts "${_hint}")
+  list(GET _parts 0 _name)
+  list(GET _parts 1 _value)
+  if(_value AND NOT _value MATCHES "-NOTFOUND$")
+    cmake_path(IS_PREFIX _producer_binary_dir "${_value}" NORMALIZE _in_producer_build)
+    cmake_path(IS_PREFIX _module_source_dir "${_value}" NORMALIZE _in_producer_source)
+    if(_in_producer_build OR _in_producer_source)
+      continue()
+    endif()
+    file(APPEND "${_initial_cache}" "set(${_name} [==[${_value}]==] CACHE PATH \"\" FORCE)\n")
+  endif()
+endforeach()
+if(NOT "@CMAKE_TOOLCHAIN_FILE@" STREQUAL "")
+  file(APPEND "${_initial_cache}"
+    "set(CMAKE_TOOLCHAIN_FILE [==[@CMAKE_TOOLCHAIN_FILE@]==] CACHE FILEPATH \"\" FORCE)\n")
+endif()
+
+set(_cases whole)
+if(_build_pose OR _build_schemas)
+  list(APPEND _cases optional_ros2_missing siblings subset_then_whole whole_then_subset)
+endif()
+if(_build_pose)
+  list(APPEND _cases optional_pose_tree_missing_eigen pose_only)
+endif()
+if(_build_ros2)
+  list(APPEND _cases
+    optional_ros2_available optional_ros2_missing_rclcpp optional_ros2_retry ros2_only)
+  if(@HOLOSCAN_ROBOTICS_BUILT_ROS2_CUDA@)
+    list(APPEND _cases optional_ros2_missing_cuda_buffer)
+  endif()
+endif()
+if(_build_schemas)
+  list(APPEND _cases optional_schemas_missing_eigen schemas_only)
+endif()
+foreach(_case IN LISTS _cases)
+  set(_consumer_binary "${_work}/build-${_case}")
+  _run_checked("${_case}-configure" "@CMAKE_COMMAND@"
+    -C "${_initial_cache}"
+    -S "${_consumer_source}" -B "${_consumer_binary}"
+    -G "@CMAKE_GENERATOR@" "-DROBOTICS_CASE=${_case}")
+  _run_checked("${_case}-build" "@CMAKE_COMMAND@" --build "${_consumer_binary}"
+    ${_config_args} --parallel 2)
+  _run_checked("${_case}-run" "@CMAKE_CTEST_COMMAND@" --test-dir "${_consumer_binary}"
+    -C "${ROBOTICS_TEST_CONFIG}" --output-on-failure)
+
+  # Include paths and compiler dependency files must not point back to the
+  # source checkout or producer build. The test's own copied source is allowed.
+  file(GLOB_RECURSE _consumer_files
+    "${_consumer_binary}/*.d"
+    "${_consumer_binary}/compile_commands.json"
+    "${_consumer_binary}/compiler_depend.internal"
+    "${_consumer_binary}/compiler_depend.make"
+  )
+  foreach(_file IN LISTS _consumer_files)
+    file(READ "${_file}" _contents)
+    # Mask only the three permitted test paths. Masking the entire work tree
+    # would also hide a stale reference to original-prefix after relocation.
+    foreach(_allowed IN ITEMS "${_consumer_source}" "${_consumer_binary}" "${_relocated_prefix}")
+      string(REPLACE "${_allowed}" "<package-test>" _contents "${_contents}")
+    endforeach()
+    foreach(_forbidden IN ITEMS
+      "${_module_source_dir}" "${_producer_binary_dir}" "${_original_prefix}")
+      string(FIND "${_contents}" "${_forbidden}" _match)
+      if(NOT _match EQUAL -1)
+        message(FATAL_ERROR "Consumer compile dependency refers to ${_forbidden}: ${_file}")
+      endif()
+    endforeach()
+  endforeach()
+endforeach()
+
+if(_build_pose)
+  file(COPY "${_test_source_dir}/../examples/pose_tree" DESTINATION "${_work}/examples")
+  set(_example_binary "${_work}/build-pose-example")
+  _run_checked(pose-example-configure "@CMAKE_COMMAND@"
+    -C "${_initial_cache}"
+    -S "${_work}/examples/pose_tree" -B "${_example_binary}"
+    -G "@CMAKE_GENERATOR@")
+  _run_checked(pose-example-build "@CMAKE_COMMAND@" --build "${_example_binary}"
+    ${_config_args} --parallel 2)
+  set(_example_executable "${_example_binary}/robotics_pose_tree_example@CMAKE_EXECUTABLE_SUFFIX@")
+  if(NOT "@CMAKE_CONFIGURATION_TYPES@" STREQUAL "")
+    set(_example_executable
+      "${_example_binary}/${ROBOTICS_TEST_CONFIG}/robotics_pose_tree_example@CMAKE_EXECUTABLE_SUFFIX@")
+  endif()
+  _run_checked(pose-example-run "${_example_executable}")
+endif()
+
+set(_negative_cases unknown_required)
+if(_build_pose OR _build_schemas)
+  list(APPEND _negative_cases whole_missing_eigen)
+endif()
+if(_build_pose)
+  list(APPEND _negative_cases required_pose_tree_missing_eigen)
+endif()
+if(_build_schemas)
+  list(APPEND _negative_cases required_schemas_missing_eigen)
+endif()
+if(_build_ros2)
+  list(APPEND _negative_cases required_ros2_missing_eigen required_ros2_unavailable whole_ros2_unavailable)
+else()
+  list(APPEND _negative_cases missing_ros2)
+endif()
+foreach(_case IN LISTS _negative_cases)
+  execute_process(
+    COMMAND "@CMAKE_COMMAND@" -C "${_initial_cache}"
+      -S "${_consumer_source}" -B "${_work}/build-${_case}"
+      -G "@CMAKE_GENERATOR@" "-DROBOTICS_CASE=${_case}"
+    RESULT_VARIABLE _result
+    OUTPUT_VARIABLE _stdout
+    ERROR_VARIABLE _stderr
+    TIMEOUT 180
+  )
+  file(WRITE "${_work}/${_case}-configure.log" "${_stdout}\n${_stderr}")
+  if(_result STREQUAL "0")
+    message(FATAL_ERROR "Package unexpectedly accepted ${_case}")
+  endif()
+  if(_case STREQUAL "unknown_required")
+    set(_expected "does not contain component 'robotics_unknown_component'")
+  elseif(_case STREQUAL "missing_ros2")
+    set(_expected "does not contain component 'ros2'")
+  elseif(_case MATCHES "^required_(pose_tree|ros2|schemas)_missing_eigen$" OR
+      _case STREQUAL "whole_missing_eigen")
+    set(_expected "dependency Eigen3 could not be found")
+  else()
+    set(_expected "dependency ament_cmake could not be found")
+  endif()
+  # CMake wraps diagnostics according to terminal width; compare normalized
+  # whitespace so the negative case still requires the component-specific error.
+  string(REGEX REPLACE "[ \t\r\n]+" " " _diagnostic "${_stdout}\n${_stderr}")
+  string(FIND "${_diagnostic}" "${_expected}" _match)
+  if(_match EQUAL -1)
+    message(FATAL_ERROR
+      "${_case} failed for an unrelated reason; see ${_work}/${_case}-configure.log")
+  endif()
+endforeach()
+
+if(@HOLOSCAN_ROBOTICS_BUILD_RECORDING_SCHEMA@)
+  file(COPY "${_test_source_dir}/recording" DESTINATION "${_work}")
+  set(_recording_cases recording_schema_only)
+  if(@HOLOSCAN_ROBOTICS_BUILD_MCAP_REPLAYER@)
+    list(APPEND _recording_cases replayer_only)
+  endif()
+  if(@HOLOSCAN_ROBOTICS_BUILD_MCAP_LOGGER@)
+    list(APPEND _recording_cases logger_only)
+  else()
+    list(APPEND _recording_cases optional_logger_unbuilt)
+  endif()
+  if(@HOLOSCAN_ROBOTICS_BUILD_MCAP_LOGGER@ AND _build_schemas)
+    if(@HOLOSCAN_ROBOTICS_BUILD_MCAP_REPLAYER@)
+      list(APPEND _recording_cases roundtrip)
+    endif()
+  endif()
+  foreach(_case IN LISTS _recording_cases)
+    set(_consumer_binary "${_work}/recording-${_case}")
+    _run_checked("recording-${_case}-configure" "@CMAKE_COMMAND@"
+      -C "${_initial_cache}" -S "${_work}/recording" -B "${_consumer_binary}"
+      -G "@CMAKE_GENERATOR@" "-DROBOTICS_RECORDING_CASE=${_case}")
+    _run_checked("recording-${_case}-build" "@CMAKE_COMMAND@" --build "${_consumer_binary}"
+      ${_config_args} --parallel 2)
+    _run_checked("recording-${_case}-run" "@CMAKE_CTEST_COMMAND@" --test-dir "${_consumer_binary}"
+      -C "${ROBOTICS_TEST_CONFIG}" --output-on-failure)
+  endforeach()
+  if(@HOLOSCAN_ROBOTICS_BUILD_MCAP_LOGGER@)
+    execute_process(
+      COMMAND "@CMAKE_COMMAND@" -C "${_initial_cache}"
+        -S "${_work}/recording" -B "${_work}/recording-required_logger_missing"
+        -G "@CMAKE_GENERATOR@" -DROBOTICS_RECORDING_CASE=required_logger_missing
+      RESULT_VARIABLE _result OUTPUT_VARIABLE _stdout ERROR_VARIABLE _stderr TIMEOUT 180)
+    file(WRITE "${_work}/recording-required_logger_missing.log" "${_stdout}\n${_stderr}")
+    if(_result STREQUAL "0" OR NOT "${_stdout}${_stderr}" MATCHES "CUDAToolkit")
+      message(FATAL_ERROR "Required logger did not report its missing CUDA Toolkit dependency")
+    endif()
+  endif()
+endif()
+
+message(STATUS
+  "Installed robotics package passed relocation, import-order, isolation and consumer checks")

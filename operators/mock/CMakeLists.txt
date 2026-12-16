@@ -9,8 +9,8 @@ target_include_directories(mock_joint_state_op PUBLIC ${PROJECT_SOURCE_DIR})
 target_link_libraries(mock_joint_state_op
   PUBLIC
     holoscan::core
+    holoscan::robotics::schemas::joint
     holoscan::sensor_io
-    isaac::common::joint_cpu_messages
 )
 
 add_library(mock_sink_op SHARED mock_sink_op.cc)
@@ -19,5 +19,5 @@ target_include_directories(mock_sink_op PUBLIC ${PROJECT_SOURCE_DIR})
 target_link_libraries(mock_sink_op
   PUBLIC
     holoscan::core
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
 )

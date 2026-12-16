@@ -27,6 +27,7 @@ set(_foxglove_url
   "https://github.com/foxglove/foxglove-sdk/releases/download/sdk%2Fv${ISAAC_FOXGLOVE_SDK_VERSION}/${_foxglove_zip}"
 )
 
+include(isaac_cpm_find_package)
 isaac_cpm_find_package(
   NAME foxglove-sdk
   VERSION ${ISAAC_FOXGLOVE_SDK_VERSION}

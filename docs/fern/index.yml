@@ -18,6 +18,9 @@ navigation:
       - page: Getting started
         path: ../tutorials/getting_started.mdx
         slug: getting-started
+      - page: Build and benchmark the Yocto demo
+        path: ../tutorials/yocto_agx_thor_demo.mdx
+        slug: yocto-agx-thor-demo
       - section: SO-101 reach task
         slug: so101-reach
         contents:
@@ -37,6 +40,9 @@ navigation:
         slug: gr00t-wbc
         path: ../tutorials/gr00t_wbc.mdx
         contents:
+          - page: "Export your checkpoint"
+            path: ../tutorials/gr00t_wbc/export.mdx
+            slug: export
           - page: "Simulation"
             path: ../tutorials/gr00t_wbc/simulation.mdx
             slug: simulation
@@ -101,6 +107,7 @@ navigation:
       - section: Deploy
         skip-slug: true
         contents:
+
           - page: "Deploy on Thor with Yocto"
             path: ../how-to/deploy_on_thor_with_yocto.mdx
             slug: deploy-on-thor-with-yocto
@@ -124,12 +131,16 @@ navigation:
       - section: Applications
         slug: applications
         contents:
+          - page: Mixed-criticality Benchmark
+            path: ../applications/robot_control_benchmark_mixed_criticality.mdx
+            slug: mixed-criticality
           - page: Robot Control Benchmark
             path: ../applications/robot_control_benchmark.mdx
             slug: robot-control-benchmark
           - section: Robot controllers
             skip-slug: true
             contents:
+
               - section: SO-101 Sinus Motion
                 skip-slug: true
                 contents:

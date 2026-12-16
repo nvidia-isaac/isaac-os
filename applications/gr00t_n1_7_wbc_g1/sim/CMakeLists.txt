@@ -13,12 +13,11 @@ target_link_libraries(sim_ucx_gr00t_n1_7_wbc_g1 PRIVATE
   holoscan::core
   holoscan::params
   holoscan::visualization::op_holoviz
-  isaac::applications::gr00t_n1_7_wbc_g1::green_context
-  isaac::applications::gr00t_n1_7_wbc_g1::shutdown_signals
+  isaac::common::green_context
   isaac::operators::agile_wbc
   isaac::operators::gr00t_action_handler
   isaac::operators::gr00t_n1_7
-  isaac::operators::joint_command_combiner
+  isaac::operators::joint_layout
   isaac::operators::start_up
   isaac::operators::teleop_twist_command
   isaac::operators::unitree_sim_ucx

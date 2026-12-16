@@ -12,9 +12,13 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -23,6 +27,8 @@
 #include <holoscan/core/predicate.hpp>
 #include <holoscan/logger/logger.hpp>
 
+#include "common/joint_command_chunk_cpu/joint_command_chunk_cpu.h"
+#include "common/joint_mapping/joint_mapping.h"
 #include "operators/gr00t_n1_7/gr00t_n1_7_fused_op.h"
 
 namespace isaac::os::ops {
@@ -131,16 +137,24 @@ bool extract_hwc(const holoscan::Tensor& img, int64_t& h, int64_t& w, int64_t& c
   return true;
 }
 
-bool valid_inference_period(double seconds) {
-  const double max_period_s = static_cast<double>(std::chrono::nanoseconds::max().count()) * 1e-9;
-  return std::isfinite(seconds) && seconds >= 1e-9 && seconds < max_period_s;
+bool valid_inference_period(const double seconds) {
+  constexpr std::chrono::duration<double> minimum{std::chrono::nanoseconds{1}};
+  constexpr std::chrono::duration<double> maximum{std::chrono::nanoseconds::max()};
+  const std::chrono::duration<double> period{seconds};
+  return period >= minimum && period < maximum;
+}
+
+std::chrono::nanoseconds clock_offset(const holoscan::TimePoint time) {
+  return std::chrono::nanoseconds{time.timestamp_ns};
 }
 
 }  // namespace
 
-bool select_gr00t_n17_frame(std::int64_t capture_time_ns, std::int64_t period_ns,
-                            std::optional<std::int64_t>& last_period, bool defer_initial_interval) {
-  const auto capture_period = capture_time_ns / period_ns;
+bool select_gr00t_n17_frame(const std::chrono::nanoseconds capture_time,
+                            const std::chrono::nanoseconds period,
+                            std::optional<std::int64_t>& last_period,
+                            const bool defer_initial_interval) {
+  const auto capture_period = capture_time / period;
   // Compare interval indices to skip missed periods without shifting the cadence.
   if (!last_period) {
     last_period = capture_period;
@@ -175,6 +189,10 @@ holoscan::expected<void, holoscan::Error> validate_gr00t_n17_params(const Gr00tN
   if (!valid_inference_period(config.inference_period)) {
     return invalid("The inference period must fit in a positive nanosecond duration.");
   }
+  if (!config.trigger_camera.empty() && config.align_observations) {
+    return invalid(
+        "GR00T N1.7 can infer on camera frames or on aligned observations, not both; choose one.");
+  }
   const std::size_t noise_count = static_cast<std::size_t>(config.inference.max_action_horizon) *
                                   static_cast<std::size_t>(config.inference.max_state_dim);
   if (noise_count % 4U != 0U) {
@@ -186,44 +204,8 @@ holoscan::expected<void, holoscan::Error> validate_gr00t_n17_params(const Gr00tN
     }
   }
 
-  const auto contains_joint = [](const std::vector<std::string>& order, const std::string& joint) {
-    return std::ranges::find(order, joint) != order.end();
-  };
-  for (const auto& [group, joints] : config.state_output_spec) {
-    if (group.empty() || joints.empty()) {
-      return invalid("Each GR00T N1.7 state group must contain at least one joint.");
-    }
-    for (const std::string& joint : joints) {
-      if (!contains_joint(config.sdk_joint_order, joint)) {
-        return invalid("A GR00T N1.7 state group contains an unknown SDK joint.");
-      }
-    }
-  }
-  for (const auto& [group, joints] : config.input_spec) {
-    if (group.empty() || joints.empty()) {
-      return invalid("Each GR00T N1.7 action group must contain at least one joint.");
-    }
-    for (const std::string& joint : joints) {
-      if (!contains_joint(config.joint_order, joint)) {
-        return invalid("A GR00T N1.7 action group contains an unknown output joint.");
-      }
-    }
-    for (const auto* gains : {&config.kp, &config.kd}) {
-      const auto values = gains->find(group);
-      if (values != gains->end() && values->second.size() != 1U &&
-          values->second.size() != joints.size()) {
-        return invalid("GR00T N1.7 gains must contain one value or one value per group joint.");
-      }
-      if (values != gains->end() && !std::ranges::all_of(values->second, [](double value) {
-            return std::isfinite(value) &&
-                   value >= static_cast<double>(std::numeric_limits<float>::lowest()) &&
-                   value <= static_cast<double>(std::numeric_limits<float>::max());
-          })) {
-        return invalid("GR00T N1.7 gains must be finite values representable as float32.");
-      }
-    }
-  }
-  return {};
+  return validate_joint_groups(config.sdk_joint_order, config.state_output_spec, config.joint_order,
+                               config.input_spec, config.kp, config.kd, "GR00T N1.7");
 }
 
 holoscan::expected<void, holoscan::Error> validate_gr00t_n17_inputs(
@@ -251,33 +233,52 @@ holoscan::expected<void, holoscan::Error> validate_gr00t_n17_inputs(
   return {};
 }
 
-holoscan::expected<isaac::JointCommandChunkCpuT, holoscan::Error> make_joint_command_chunk_cpu(
-    std::span<const float> position, std::span<const float> effort, std::span<const float> kp,
-    std::span<const float> kd, std::uint32_t joint_count, std::uint32_t action_count,
-    std::int64_t image_capture_time_ns) {
-  if (joint_count == 0U || action_count == 0U ||
-      joint_count > std::numeric_limits<std::size_t>::max() / action_count) {
-    return holoscan::make_unexpected(holoscan::Error{holoscan::ErrorCode::kInvalidArgument});
+Gr00tN17FusedOp::Gr00tN17FusedOp() { views_.push_back(CameraView{.input = &image}); }
+
+Gr00tN17FusedOp::Gr00tN17FusedOp(std::vector<std::string> camera_views) : Gr00tN17FusedOp() {
+  if (camera_views.empty()) {
+    throw std::invalid_argument("GR00T N1.7 needs at least one named camera view.");
   }
-  const std::size_t value_count = static_cast<std::size_t>(joint_count) * action_count;
-  if (position.size() != value_count || effort.size() != value_count || kp.size() != joint_count ||
-      kd.size() != joint_count) {
-    return holoscan::make_unexpected(holoscan::Error{holoscan::ErrorCode::kInvalidArgument});
+  for (const std::string& view : camera_views) {
+    if (view.empty() || std::ranges::count(camera_views, view) != 1) {
+      throw std::invalid_argument(
+          "Each GR00T N1.7 camera view needs a distinct, non-empty name; '" + view + "' is not.");
+    }
   }
-  isaac::JointCommandChunkCpuT result;
-  result.position.assign(position.begin(), position.end());
-  result.effort.assign(effort.begin(), effort.end());
-  result.kp.assign(kp.begin(), kp.end());
-  result.kd.assign(kd.begin(), kd.end());
-  result.joint_count = joint_count;
-  result.action_count = action_count;
-  result.image_capture_time_ns = image_capture_time_ns;
-  return result;
+  views_.front().name = std::move(camera_views.front());
+  for (std::size_t i = 1; i < camera_views.size(); ++i) {
+    auto& input =
+        auxiliary_inputs_.emplace_back(std::make_unique<holoscan::Input<holoscan::Tensor>>());
+    views_.push_back(CameraView{.name = std::move(camera_views[i]), .input = input.get()});
+  }
+}
+
+const holoscan::Input<holoscan::Tensor>& Gr00tN17FusedOp::camera(std::string_view view) const {
+  const auto found = std::ranges::find(views_, view, &CameraView::name);
+  if (view.empty() || found == views_.end()) {
+    throw std::invalid_argument("The GR00T N1.7 operator has no camera view named '" +
+                                std::string{view} + "'.");
+  }
+  return *found->input;
+}
+
+const std::string& Gr00tN17FusedOp::view_name(const CameraView& view) const {
+  return view.name.empty() ? params().view_name : view.name;
+}
+
+const holoscan::Input<holoscan::Tensor>& Gr00tN17FusedOp::trigger_input() const {
+  if (params().trigger_camera.empty() || params().trigger_camera == view_name(views_.front())) {
+    return image;
+  }
+  return camera(params().trigger_camera);
 }
 
 void Gr00tN17FusedOp::setup(holoscan::OperatorSpec& spec) {
   spec.input(joint_state, "in_joint_state").queue_depth(1U);
   spec.input(image, "in_image").queue_depth(1U).expects_tensor(kDeviceImage);
+  for (const CameraView& view : std::span{views_}.subspan(1)) {
+    spec.input(*view.input, "in_image_" + view.name).queue_depth(1U).expects_tensor(kDeviceImage);
+  }
   spec.output(action_chunk, "out_action_chunk");
 }
 
@@ -286,39 +287,54 @@ holoscan::Contract Gr00tN17FusedOp::contract() const {
     throw std::runtime_error("The inference period must fit in a positive nanosecond duration.");
   }
   holoscan::Contract contract;
+  const auto& trigger = params().align_observations ? image : trigger_input();
   if (params().align_observations) {
     contract.trigger(holoscan::OnAligned{.ports = holoscan::ports(joint_state, image),
                                          .window = std::chrono::nanoseconds{0}});
     contract.input(joint_state, holoscan::Exact{});
-    contract.input(image, holoscan::Exact{});
-    return contract;
+  } else {
+    contract.trigger(holoscan::OnPredicate{
+        .evaluate_on = holoscan::OnInputUpdate{trigger},
+        .predicate = holoscan::predicate(
+            "inference-cadence",
+            holoscan::bind_predicate(*this, &Gr00tN17FusedOp::select_inference_frame)),
+        .firing = holoscan::PredicateFiring::kOnEveryTrueEvaluation,
+    });
+    contract.input(joint_state, holoscan::LatestWithin{.max_age = std::chrono::nanoseconds::max()});
+    contract.on_missing(joint_state,
+                        holoscan::ReuseLast{.max_age = std::chrono::nanoseconds::max()});
   }
-  contract.trigger(holoscan::OnPredicate{
-      .evaluate_on = holoscan::OnInputUpdate{image},
-      .predicate = holoscan::predicate<std::optional<std::int64_t>>(
-          "inference-cadence",
-          holoscan::bind_predicate(*this, &Gr00tN17FusedOp::select_inference_frame)),
-      .firing = holoscan::PredicateFiring::kOnEveryTrueEvaluation,
-  });
-  contract.input(image, holoscan::Exact{});
-  contract.input(joint_state, holoscan::LatestWithin{.max_age = std::chrono::nanoseconds::max()});
-  contract.on_missing(joint_state, holoscan::ReuseLast{.max_age = std::chrono::nanoseconds::max()});
+  for (const CameraView& view : views_) {
+    if (view.input == &trigger) {
+      contract.input(*view.input, holoscan::Exact{});
+    } else {
+      contract.input(*view.input,
+                     holoscan::LatestWithin{.max_age = std::chrono::nanoseconds::max()});
+      contract.on_missing(*view.input,
+                          holoscan::ReuseLast{.max_age = std::chrono::nanoseconds::max()});
+    }
+  }
   return contract;
+}
+
+bool Gr00tN17FusedOp::is_new_camera_period(
+    const std::chrono::nanoseconds capture_time) const noexcept {
+  const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::duration<double>(params().inference_period));
+  const std::chrono::nanoseconds accepted{last_observation_time_ns_.load()};
+  return capture_time >= std::chrono::nanoseconds::zero() &&
+         (accepted < std::chrono::nanoseconds::zero() || capture_time / period > accepted / period);
 }
 
 bool Gr00tN17FusedOp::select_inference_frame(
     const holoscan::PredicateEvaluationContext&,
-    const holoscan::PredicateInputView<holoscan::Tensor>& frame,
-    std::optional<std::int64_t>& last_period) const noexcept {
+    const holoscan::PredicateInputView<holoscan::Tensor>& frame) const noexcept {
   const auto captured = frame.sample().metadata.capture_time();
-  const auto period_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                             std::chrono::duration<double>(params().inference_period))
-                             .count();
-  return captured.valid() && captured.timestamp_ns >= 0 &&
-         select_gr00t_n17_frame(captured.timestamp_ns, period_ns, last_period, false);
+  // Only a successful prediction advances the watermark.
+  return captured.valid() && is_new_camera_period(clock_offset(captured));
 }
 
-//  TensorRT plumbing. The CUDA-graph staging path is always on (the fused op is graph-only).
+// TensorRT plumbing uses fixed staging buffers for CUDA Graph replay.
 
 void Gr00tN17FusedOp::load_engines() {
   model_entries_.clear();
@@ -329,7 +345,7 @@ void Gr00tN17FusedOp::load_engines() {
 
     const std::string log_prefix =
         "GR00T N1.7 fused '" + kOperatorName + "', model at index " + std::to_string(index);
-    auto result = isaac::TensorRTEngine::create(log_prefix, model.path);
+    auto result = isaac::TensorRTEngine::create(log_prefix, model.path, configured.precision);
     if (!result) throw result.error();
     model.engine = std::move(*result);
     model.input_symbols.insert(configured.inputs.begin(), configured.inputs.end());
@@ -413,7 +429,7 @@ void Gr00tN17FusedOp::resolve_and_alloc_intermediates() {
 
   // Phase 3: stable staging buffers for the captured graph. Operator inputs (input.*) and outputs
   // (output.*) arrive/leave on per-tick messages; the de-torched pre/post write/read these fixed
-  // buffers, and the graph binds them by address. Always allocated (the fused op is graph-only).
+  // buffers, and a captured graph binds them by address.
   for (size_t i = 0; i < model_entries_.size(); ++i) {
     for (const auto& [binding_name, symbol] : model_entries_[i].input_symbols) {
       if (symbol.starts_with("input.") && !input_staging_.count(symbol)) {
@@ -520,7 +536,8 @@ void Gr00tN17FusedOp::sample_noise(void* dst, cudaStream_t stream) {
 
 void Gr00tN17FusedOp::start() {
   last_aligned_period_.reset();
-  if (auto valid = validate_gr00t_n17_params(params()); !valid) {
+  last_observation_time_ns_.store(-1);
+  if (const auto valid = validate_gr00t_n17_params(params()); !valid) {
     throw std::runtime_error(valid.error().message);
   }
 
@@ -625,8 +642,9 @@ void Gr00tN17FusedOp::start() {
   matx::make_tensor(t_pos_host_, {nmot, nhor}, matx::MATX_HOST_MEMORY);
   matx::make_tensor(t_eff_host_, {nmot, nhor}, matx::MATX_HOST_MEMORY);
 
-  prepare_pre_and_post(init_stream);
-  require_cuda(cudaStreamSynchronize(init_stream), "Unable to finish GR00T initialization");
+  prepare_camera_staging();
+  prepare_state_mapping(init_stream);
+  prepare_action_mapping(init_stream);
 
   HOLOSCAN_LOG_INFO(
       "GR00T N1.7 '{}': ready with {} models, {} input joints, {} output motors, and a {}-step "
@@ -635,50 +653,40 @@ void Gr00tN17FusedOp::start() {
       params().prediction_horizon);
 }
 
-void Gr00tN17FusedOp::prepare_pre_and_post(cudaStream_t stream) {
-  // SDK joint name -> position index.
-  const auto& sdk = params().sdk_joint_order;
-  std::unordered_map<std::string, int> sdk_index;
-  sdk_index.reserve(sdk.size());
-  for (int i = 0; i < static_cast<int>(sdk.size()); ++i) sdk_index[sdk[i]] = i;
-
-  //  (a) Gather index tensors: per state_output_spec group, the SDK indices into the joint
-  // position vector. Each gather writes the matching input.state.<group> staging buffer (built in
-  // resolve_and_alloc_intermediates()). Cache the staging destination pointer so the captured graph
-  // body does no map lookups.
-  const std::string video_symbol = "input.video." + params().view_name;
-  {
-    auto it = input_staging_.find(video_symbol);
+void Gr00tN17FusedOp::prepare_camera_staging() {
+  for (CameraView& view : views_) {
+    const auto& name = view_name(view);
+    auto it = input_staging_.find("input.video." + name);
     if (it == input_staging_.end()) {
       throw std::runtime_error(
-          "GR00T N1.7 '" + kOperatorName + "' has no prepared camera input for view '" +
-          params().view_name +
+          "GR00T N1.7 '" + kOperatorName + "' has no prepared camera input for view '" + name +
           "'. In the YAML model list, make the camera input reference that view.");
     }
     const size_t want =
         static_cast<size_t>(params().crop_height) * params().crop_width * 3 * sizeof(float);
     if (it->second.bytes != want) {
-      throw std::runtime_error("GR00T N1.7 '" + kOperatorName + "' camera input for view '" +
-                               params().view_name + "' has " + std::to_string(it->second.bytes) +
+      throw std::runtime_error("GR00T N1.7 '" + kOperatorName + "' camera input for view '" + name +
+                               "' has " + std::to_string(it->second.bytes) +
                                " bytes, but the configured crop requires " + std::to_string(want) +
                                ". Ensure the YAML crop dimensions match the ONNX model.");
     }
-    video_staging_ptr_ = static_cast<float*>(it->second.ptr);
+    view.staging = static_cast<float*>(it->second.ptr);
   }
-
-  gathers_.clear();
-  for (const auto& [group, joint_names] : params().state_output_spec) {
-    std::vector<int> idx;
-    idx.reserve(joint_names.size());
-    for (const auto& joint_name : joint_names) {
-      auto it = sdk_index.find(joint_name);
-      if (it == sdk_index.end()) {
-        throw std::runtime_error("GR00T N1.7 '" + kOperatorName + "' state group '" + group +
-                                 "' names joint '" + joint_name +
-                                 "', which is absent from the YAML \"sdk_joint_order\" list.");
-      }
-      idx.push_back(it->second);
+  // Every model camera input must be fed, or it would keep whatever its buffer held.
+  for (const auto& [symbol, buffer] : input_staging_) {
+    if (symbol.starts_with("input.video.") &&
+        std::ranges::none_of(views_, [this, &symbol](const CameraView& view) {
+          return symbol == "input.video." + view_name(view);
+        })) {
+      throw std::runtime_error("GR00T N1.7 '" + kOperatorName + "' model input '" + symbol +
+                               "' has no camera. Give the operator that camera view.");
     }
+  }
+}
+void Gr00tN17FusedOp::prepare_state_mapping(cudaStream_t stream) {
+  gathers_.clear();
+  const auto groups = resolve_joint_indices(params().sdk_joint_order, params().state_output_spec);
+  for (const auto& [group, idx] : groups) {
     const std::string sym = "input.state." + group;
     auto sit = input_staging_.find(sym);
     if (sit == input_staging_.end()) {
@@ -703,109 +711,78 @@ void Gr00tN17FusedOp::prepare_pre_and_post(cudaStream_t stream) {
     ge.n = static_cast<matx::index_t>(idx.size());
     gathers_.push_back(std::move(ge));
   }
-
-  //  (b) action_indices_ + scatter index tensors: per input_spec group, the SDK rows into
-  // joint_order.
-  const auto& joint_order = params().joint_order;
-  action_indices_.clear();
-  for (const auto& [group, joint_names] : params().input_spec) {
-    std::vector<int> idx;
-    idx.reserve(joint_names.size());
-    for (const auto& joint_name : joint_names) {
-      auto it = std::find(joint_order.begin(), joint_order.end(), joint_name);
-      if (it == joint_order.end()) {
-        throw std::runtime_error("GR00T N1.7 '" + kOperatorName + "' action group '" + group +
-                                 "' names joint '" + joint_name +
-                                 "', which is absent from the YAML \"joint_order\" list.");
-      }
-      idx.push_back(static_cast<int>(it - joint_order.begin()));
-    }
-    action_indices_[group] = std::move(idx);
-  }
-
-  // Fill kp and kd host gains.
-  kp_.assign(params().num_motors, 0.0f);
-  kd_.assign(params().num_motors, 0.0f);
-  auto fill_gains = [this](const std::map<std::string, std::vector<double>>& spec,
-                           const std::unordered_map<std::string, std::vector<int>>& indices_by_key,
-                           std::vector<float>& dst, const char* label) {
-    for (const auto& [key, values] : spec) {
-      auto it = indices_by_key.find(key);
-      if (it == indices_by_key.end()) continue;
-      const auto& group_indices = it->second;
-      if (values.size() == group_indices.size()) {
-        for (size_t i = 0; i < values.size(); ++i) {
-          dst[group_indices[i]] = static_cast<float>(values[i]);
-        }
-      } else if (values.size() == 1) {
-        for (int idx : group_indices) dst[idx] = static_cast<float>(values[0]);
-      } else {
-        throw std::runtime_error(
-            "GR00T N1.7 '" + kOperatorName + "': " + label + " gains for action group '" + key +
-            "' have " + std::to_string(values.size()) + " entries, but the group has " +
-            std::to_string(group_indices.size()) +
-            " joints. Supply one gain or one gain per joint in the YAML configuration.");
-      }
-    }
-  };
-  fill_gains(params().kp, action_indices_, kp_, "kp");
-  fill_gains(params().kd, action_indices_, kd_, "kd");
+}
+void Gr00tN17FusedOp::prepare_action_mapping(cudaStream_t stream) {
+  const auto action_rows = resolve_joint_indices(params().joint_order, params().input_spec);
+  kp_ = expand_joint_gains(params().num_motors, action_rows, params().kp);
+  kd_ = expand_joint_gains(params().num_motors, action_rows, params().kd);
   // Build the scatter work list from the output staging buffers: an "output.<group>" whose group is
   // a known action group scatters into the position chunk; an "output.effort_<group>" scatters into
   // the effort chunk (strip "effort_" and reuse the same group indices, like the postprocessor).
   scatters_.clear();
-  for (const auto& [symbol, buf] : output_staging_) {
-    const std::string key = symbol.substr(std::strlen("output."));  // strip "output."
-    std::string group;
-    bool is_effort;
-    if (action_indices_.count(key)) {
-      group = key;
-      is_effort = false;
-    } else if (key.rfind("effort_", 0) == 0 &&
-               action_indices_.count(key.substr(std::strlen("effort_")))) {
-      group = key.substr(std::strlen("effort_"));
-      is_effort = true;
-    } else {
-      continue;  // unmapped output (e.g. navigate/base-height are routed to _unused_, not output.*)
-    }
-    const auto& rows = action_indices_.at(group);
-    const size_t want =
-        static_cast<size_t>(params().prediction_horizon) * rows.size() * sizeof(float);
-    if (buf.bytes != want) {
-      throw std::runtime_error("GR00T N1.7 '" + kOperatorName + "' action output for group '" +
-                               group + "' has " + std::to_string(buf.bytes) +
-                               " bytes, but the configured "
-                               "prediction horizon and group size require " +
-                               std::to_string(want) +
-                               ". Ensure the YAML action configuration matches the ONNX model.");
-    }
-    ScatterEntry se;
-    matx::make_tensor(se.idx, {static_cast<matx::index_t>(rows.size())}, matx::MATX_DEVICE_MEMORY,
+  // Earlier iterations may queue uploads from action_rows before a later iteration throws.
+  // Catch setup errors here so those uploads finish before the local buffers are destroyed.
+  try {
+    for (const auto& [symbol, buf] : output_staging_) {
+      const std::string key = symbol.substr(std::strlen("output."));  // strip "output."
+      std::string group;
+      bool is_effort;
+      if (action_rows.count(key)) {
+        group = key;
+        is_effort = false;
+      } else if (key.rfind("effort_", 0) == 0 &&
+                 action_rows.count(key.substr(std::strlen("effort_")))) {
+        group = key.substr(std::strlen("effort_"));
+        is_effort = true;
+      } else {
+        continue;  // unmapped output (e.g. navigate/base-height are routed to _unused_, not
+                   // output.*)
+      }
+      const auto& rows = action_rows.at(group);
+      const size_t want =
+          static_cast<size_t>(params().prediction_horizon) * rows.size() * sizeof(float);
+      if (buf.bytes != want) {
+        throw std::runtime_error("GR00T N1.7 '" + kOperatorName + "' action output for group '" +
+                                 group + "' has " + std::to_string(buf.bytes) +
+                                 " bytes, but the configured "
+                                 "prediction horizon and group size require " +
+                                 std::to_string(want) +
+                                 ". Ensure the YAML action configuration matches the ONNX model.");
+      }
+      ScatterEntry se;
+      matx::make_tensor(se.idx, {static_cast<matx::index_t>(rows.size())}, matx::MATX_DEVICE_MEMORY,
+                        stream);
+      cudaMemcpyAsync(se.idx.Data(), rows.data(), rows.size() * sizeof(int), cudaMemcpyHostToDevice,
                       stream);
-    cudaMemcpyAsync(se.idx.Data(), rows.data(), rows.size() * sizeof(int), cudaMemcpyHostToDevice,
-                    stream);
-    se.src = static_cast<float*>(buf.ptr);
-    se.is_effort = is_effort;
-    se.horizon = static_cast<matx::index_t>(params().prediction_horizon);
-    se.group_size = static_cast<matx::index_t>(rows.size());
-    scatters_.push_back(std::move(se));
+      se.src = static_cast<float*>(buf.ptr);
+      se.is_effort = is_effort;
+      se.horizon = static_cast<matx::index_t>(params().prediction_horizon);
+      se.group_size = static_cast<matx::index_t>(rows.size());
+      scatters_.push_back(std::move(se));
+    }
+  } catch (...) {
+    (void)cudaStreamSynchronize(stream);
+    throw;
   }
+  require_cuda(cudaStreamSynchronize(stream), "Unable to finish GR00T initialization");
 }
 
 void Gr00tN17FusedOp::run_fused_chain_fixed(cudaStream_t stream) {
   matx::cudaExecutor exec{stream};
 
   //  De-torched preprocess
-  // Video: crop + drop-alpha + cast-to-float32. image_scratch_ (uint8) -> input.video.<view>
-  // staging.
+  // Video: crop + drop-alpha + cast-to-float32, once per view: each view's uint8 scratch ->
+  // its input.video.<view> staging.
   {
     const int crop_h = params().crop_height;
     const int crop_w = params().crop_width;
     const dim3 blk(16, 16);
     const dim3 grd((crop_w + 15) / 16, (crop_h + 15) / 16);
-    image_prep_kernel<uint8_t><<<grd, blk, 0, stream>>>(static_cast<const uint8_t*>(image_scratch_),
-                                                        video_staging_ptr_, img_src_w_, img_src_c_,
-                                                        crop_h, crop_w);
+    for (const CameraView& view : views_) {
+      image_prep_kernel<uint8_t><<<grd, blk, 0, stream>>>(static_cast<const uint8_t*>(view.scratch),
+                                                          view.staging, view.src_w, view.src_c,
+                                                          crop_h, crop_w);
+    }
   }
   // State: per-group gather positions[idx] -> input.state.<group> staging.
   for (const auto& g : gathers_) {
@@ -835,66 +812,81 @@ void Gr00tN17FusedOp::run_fused_chain_fixed(cudaStream_t stream) {
 
 holoscan::expected<void, holoscan::Error> Gr00tN17FusedOp::compute(
     holoscan::ExecutionContext& context) {
-  if (joint_state.is_missing() || image.is_missing()) {
+  if (joint_state.is_missing() || std::ranges::any_of(views_, [](const CameraView& view) {
+        return view.input->is_missing();
+      })) {
     return {};
   }
   auto received_state = joint_state.receive();
   if (!received_state) {
     return holoscan::make_unexpected(std::move(received_state).error());
   }
-  auto received_image = image.receive();
-  if (!received_image) {
-    return holoscan::make_unexpected(std::move(received_image).error());
-  }
   const isaac::JointStateCpuT& state = received_state->data;
-  const holoscan::Tensor& input_image = received_image->data;
-  const auto image_capture_time = received_image->metadata.capture_time();
-  if (!image_capture_time.valid() || image_capture_time.timestamp_ns < 0) {
+  const auto& trigger = params().align_observations ? image : trigger_input();
+  std::vector<holoscan::Tensor> frames;
+  frames.reserve(views_.size());
+  holoscan::TimePoint reference_time{};
+  for (const CameraView& view : views_) {
+    auto received = view.input->receive();
+    if (!received) return holoscan::make_unexpected(std::move(received).error());
+    if (view.input == &trigger) {
+      reference_time = received->metadata.capture_time();
+    }
+    frames.push_back(std::move(received->data));
+  }
+  const auto observation_time = clock_offset(reference_time);
+  if (!reference_time.valid() || observation_time < std::chrono::nanoseconds::zero()) {
     return holoscan::make_unexpected(holoscan::Error{
         holoscan::ErrorCode::kInvalidArgument,
         "The camera frame has no valid capture time; inference cannot select its interval."});
   }
   if (params().align_observations) {
-    const auto period_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                               std::chrono::duration<double>(params().inference_period))
-                               .count();
-    if (!select_gr00t_n17_frame(image_capture_time.timestamp_ns, period_ns, last_aligned_period_,
-                                true)) {
+    const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::duration<double>(params().inference_period));
+    if (!select_gr00t_n17_frame(observation_time, period, last_aligned_period_, true)) {
       return {};
     }
-  }
-  if (auto valid = validate_gr00t_n17_inputs(params(), state, input_image); !valid) {
-    return holoscan::make_unexpected(std::move(valid).error());
+  } else if (!is_new_camera_period(observation_time)) {
+    return {};
   }
 
-  int64_t img_h = 0;
-  int64_t img_w = 0;
-  int64_t img_c = 0;
-  (void)extract_hwc(input_image, img_h, img_w, img_c);
-  const size_t img_bytes = static_cast<size_t>(img_h) * img_w * img_c;
-  // src_w / src_c are baked into the captured graph's image_prep launch, so they must be stable;
-  // the scratch is sized from this first frame's true resolution and allocated once, before any
-  // capture.
-  if (!img_dims_known_) {
-    img_src_w_ = static_cast<int>(img_w);
-    img_src_c_ = static_cast<int>(img_c);
-    image_scratch_bytes_ = img_bytes;
-    if (cudaMalloc(&image_scratch_, image_scratch_bytes_) != cudaSuccess) {
-      throw std::runtime_error("GR00T N1.7 '" + kOperatorName +
-                               "' could not reserve GPU memory for the camera frame.");
+  for (std::size_t index = 0; index < views_.size(); ++index) {
+    CameraView& view = views_[index];
+    const holoscan::Tensor& frame = frames[index];
+    if (const auto valid = validate_gr00t_n17_inputs(params(), state, frame); !valid) {
+      return holoscan::make_unexpected(holoscan::Error{
+          valid.error().code, valid.error().message + " (camera '" + view_name(view) + "')"});
     }
-    img_dims_known_ = true;
-  } else if (img_src_w_ != static_cast<int>(img_w) || img_src_c_ != static_cast<int>(img_c) ||
-             img_bytes != image_scratch_bytes_) {
-    throw std::runtime_error("GR00T N1.7 '" + kOperatorName +
-                             "' received a camera frame whose dimensions changed during the run. "
-                             "Keep the camera format constant.");
+    int64_t img_h = 0;
+    int64_t img_w = 0;
+    int64_t img_c = 0;
+    // The frame's HWC shape was checked by validate_gr00t_n17_inputs above.
+    extract_hwc(frame, img_h, img_w, img_c);
+    const size_t img_bytes = static_cast<size_t>(img_h) * img_w * img_c;
+    // src_w / src_c are baked into the captured graph's image_prep launch, so they must be stable;
+    // each view's scratch is sized from its first frame and allocated once, before any capture.
+    if (view.scratch == nullptr) {
+      view.src_w = static_cast<int>(img_w);
+      view.src_c = static_cast<int>(img_c);
+      view.scratch_bytes = img_bytes;
+      if (cudaMalloc(&view.scratch, view.scratch_bytes) != cudaSuccess) {
+        throw std::runtime_error("GR00T N1.7 '" + kOperatorName +
+                                 "' could not reserve GPU memory for frames from camera '" +
+                                 view_name(view) + "'.");
+      }
+    } else if (view.src_w != static_cast<int>(img_w) || view.src_c != static_cast<int>(img_c) ||
+               img_bytes != view.scratch_bytes) {
+      throw std::runtime_error("GR00T N1.7 '" + kOperatorName + "' received a frame from camera '" +
+                               view_name(view) +
+                               "' whose dimensions changed during the run. Keep the camera "
+                               "format constant.");
+    }
   }
 
   cudaStream_t stream = context.cuda_stream().get();
 
   //  OUTSIDE the graph (stream-ordered before the launch)
-  // Stage the raw joint position and camera frame into the fixed scratch buffers, and sample fresh
+  // Stage the raw joint position and camera frames into the fixed scratch buffers, and sample fresh
   // noise. cudaMemcpyDefault lets the message data live on host OR device (mock vs real feeds).
   if (cudaMemcpyAsync(t_joint_pos_raw_.Data(), state.position.data(),
                       static_cast<size_t>(n_sdk_joints_) * sizeof(float), cudaMemcpyDefault,
@@ -902,10 +894,13 @@ holoscan::expected<void, holoscan::Error> Gr00tN17FusedOp::compute(
     throw std::runtime_error("GR00T N1.7 '" + kOperatorName +
                              "' could not copy the joint positions to the GPU.");
   }
-  if (cudaMemcpyAsync(image_scratch_, input_image.data(), img_bytes, cudaMemcpyDefault, stream) !=
-      cudaSuccess) {
-    throw std::runtime_error("GR00T N1.7 '" + kOperatorName +
-                             "' could not copy the camera frame to the GPU.");
+  for (std::size_t index = 0; index < views_.size(); ++index) {
+    if (cudaMemcpyAsync(views_[index].scratch, frames[index].data(), views_[index].scratch_bytes,
+                        cudaMemcpyDefault, stream) != cudaSuccess) {
+      throw std::runtime_error("GR00T N1.7 '" + kOperatorName +
+                               "' could not copy the frame from camera '" + views_[index].name +
+                               "' to the GPU.");
+    }
   }
   sample_noise(intermediate_buffers_.at("noise.initial").ptr, stream);
 
@@ -975,11 +970,12 @@ holoscan::expected<void, holoscan::Error> Gr00tN17FusedOp::compute(
                                   static_cast<std::size_t>(params().prediction_horizon);
   // Normal sample metadata remains tied to joint-state benchmark lineage. Carry image time in the
   // message so action selection can account for inference latency independently.
-  auto chunk = make_joint_command_chunk_cpu(
+  auto chunk = isaac::os::make_joint_command_chunk_cpu(
       std::span<const float>{t_pos_host_.Data(), value_count},
       std::span<const float>{t_eff_host_.Data(), value_count}, kp_, kd_,
       static_cast<std::uint32_t>(params().num_motors),
-      static_cast<std::uint32_t>(params().prediction_horizon), image_capture_time.timestamp_ns);
+      static_cast<std::uint32_t>(params().prediction_horizon), observation_time.count());
+
   if (!chunk) {
     return holoscan::make_unexpected(std::move(chunk).error());
   }
@@ -988,10 +984,14 @@ holoscan::expected<void, holoscan::Error> Gr00tN17FusedOp::compute(
   const holoscan::TimePoint capture_time = received_state->metadata.capture_time();
   if (capture_time.valid()) {
     options.capture_time = capture_time;
-  } else if (auto now = context.clock().now()) {
+  } else if (const auto now = context.clock().now()) {
     options.capture_time = *now;
   }
-  return action_chunk.emit(std::move(*chunk), options);
+  auto emitted = action_chunk.emit(std::move(*chunk), options);
+  if (emitted && !params().align_observations) {
+    last_observation_time_ns_.store(observation_time.count());
+  }
+  return emitted;
 }
 
 void Gr00tN17FusedOp::free_all_device_buffers() {
@@ -1027,12 +1027,13 @@ void Gr00tN17FusedOp::stop() {
   // is still accessible. matx tensors free themselves via RAII after this body.
   model_entries_.clear();
   free_all_device_buffers();
-  if (image_scratch_) {
-    cudaFree(image_scratch_);
-    image_scratch_ = nullptr;
+  // Keep each view's name and input, which outlive a run; drop its per-run buffers.
+  for (CameraView& view : views_) {
+    if (view.scratch != nullptr) {
+      cudaFree(view.scratch);
+    }
+    view = CameraView{.name = std::move(view.name), .input = view.input};
   }
-  image_scratch_bytes_ = 0U;
-  img_dims_known_ = false;
   graph_warmup_done_ = false;
   graph_captured_ = false;
 }

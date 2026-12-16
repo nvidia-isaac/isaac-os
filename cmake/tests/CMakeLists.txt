@@ -21,6 +21,8 @@ add_test(
     "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/test_isaac_compile_link_options.cmake"
 )
+# Allow the four fresh C/C++/CUDA configurations and builds to finish on AGX Orin.
+set_tests_properties(test_isaac_compile_link_options PROPERTIES TIMEOUT 180)
 
 add_test(
   NAME test_isaac_cpm_find_package

@@ -46,44 +46,64 @@ Your agent reads the instructions below.
 
 <Accordion title="Agent instructions">
 
-Follow this page to do an Isaac OS task for a user, in an Isaac OS checkout or in a
-project that uses Isaac OS.
+Follow this page to assist a user with Isaac OS-related tasks.
+
+**Identify the workspace**
+
+Development can happen in a separate project that uses Isaac OS, suitable for
+integration work, or in a Git checkout of the Isaac OS reference repository,
+suitable for prototyping with its build utilities. Use the current workspace and
+context to choose the approach. Ask the user if the choice is unclear and would
+materially affect the task's scope or direction.
+
+> Note: `./isaac_os` commands apply only to an Isaac OS checkout. See the
+> [Integrate in your project](/isaac-os/how-to/integrate-in-your-project) guide if in
+> another repository. Do not assume that `AGENTS.md` or `skills/` from a dependency
+> are loaded: identify them early to read as needed.
 
 **Find Isaac OS**
 
 Find the Isaac OS version: run `git describe --tags --always` in a checkout, or
-read `GIT_TAG` in `FetchContent_Declare(isaac_os …)`. A FetchContent source directory,
-such as `build/_deps/isaac_os-src`, is a checkout. Ask the user only if you cannot find
-the version.
+read `GIT_TAG` in `FetchContent_Declare(isaac_os …)`. The source checkout is usually at
+`build/_deps/isaac_os-src`. If you do not find it, check for a submodule, vendored
+sources, or an installed package. If Isaac OS is not present, follow the project's
+existing dependency setup to fetch it. Ask the user only if that setup is unclear.
 
-If an Isaac OS checkout is present, read the docs under `docs/`.
-`docs/fern/index.yml` maps each page URL to its file. Otherwise, use
-https://docs.nvidia.com/isaac-os/llms.txt for your Isaac OS version. If your
-version is not listed, read `docs/` in the
+If an Isaac OS checkout is present, find its `docs/` and `skills/`.
+The index at `docs/fern/index.yml` maps each page URL to its file. Otherwise, use
+[https://docs.nvidia.com/isaac-os/llms.txt](https://docs.nvidia.com/isaac-os/llms.txt)
+for your Isaac OS version. If your version is not listed, read `docs/` in the
 [source repository](https://github.com/nvidia-isaac/isaac-os) at your tag or commit.
 
-**Find the task**
+**Assess the task**
 
-Use the guide list in the docs to see what Isaac OS covers. Then find the user's task
-in the conversation and the project: what to do, and for which application, platform
-or run mode. If it is unclear, ask the user before you continue.
+Assess the user's task in the conversation and the project: what to do, for which
+application, robot, platform or run mode. Use the guide list in the docs to see
+what Isaac OS covers. Read the Isaac OS skills that match the task:
 
-**Do the task**
+- [data-flow-profiling skill](../skills/data-flow-profiling/SKILL.md) to measure performance.
+- [optimize-application skill](../skills/optimize-application/SKILL.md) to improve
+  performance.
 
-1. Find the guide for the task, usually a How-to guide. Read its prerequisites and success criteria.
-2. To measure performance, use the
-   [data-flow-profiling skill](../skills/data-flow-profiling/SKILL.md). To improve
-   performance, use the
-   [optimize-application skill](../skills/optimize-application/SKILL.md). You can read
-   a skill without installing it.
-3. Follow the guide in the user's project, with its build system. `./isaac_os` commands
-   apply only to an Isaac OS checkout. Do not assume that `AGENTS.md` or `skills/` from
-   a dependency are loaded; read them when you need them.
-4. If you cannot read the user's project or run commands, say so. Give the user the
-   commands to run and ask for the output.
-5. If a page or section is marked incomplete, report the missing procedure. Do not
-   invent commands.
-6. Check the result. Report the Isaac OS version, the changes, the commands you ran,
-   the artifacts, and what still needs validation.
+Read the prerequisites and success criteria in the relevant guides and skills.
+Ask the user about missing information or equally suitable options when the answer
+would materially affect scope, correctness, or user preferences. Resolve routine
+choices using the available context.
+
+**Plan for the task**
+
+Suggest a plan for complex tasks unless the user has already requested or declined
+one. If planning reveals more gaps or alternatives, apply the same clarification
+criteria.
+
+If a page or section is marked incomplete, report the missing procedure. Do not
+invent commands.
+
+**Execute the task**
+
+Follow the guide in the user's project. If an error occurs, do not assume the docs
+are correct. They may contain inaccuracies or missing procedures. When you have a
+result, report the Isaac OS version, the changes, the commands you ran, the artifacts,
+and what still needs validation.
 
 </Accordion>

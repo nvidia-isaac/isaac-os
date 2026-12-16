@@ -14,7 +14,7 @@ target_include_directories(sinus_motion_op
 target_link_libraries(sinus_motion_op
   PUBLIC
     holoscan::core
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
     isaac::common::so101_cpu_messages
 )
 

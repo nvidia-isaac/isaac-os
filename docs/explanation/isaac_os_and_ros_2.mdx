@@ -106,11 +106,18 @@ callback runs when its period elapses, and an executor decides when each callbac
 An Isaac OS operator declares a contract with a trigger. `OnEach` runs it once for every sample
 accepted on one input, `OnAnyInput` runs it when any connected input accepts a sample, and
 `OnClock` runs it on a fixed period from a clock. Late periodic ticks are coalesced and the
-schedule keeps its phase. A graph declares a default clock, and compilation fails if a graph
-needs one and has none.
+schedule keeps its phase. In SDK 5.1, an eligible Standard-profile root graph that needs a
+clock but declares or imports none gets a synthesized real-time default during compilation.
+This does not apply to other profiles, roots with operators in non-Standard regions, or
+reusable child graphs, which need explicit clock configuration. Setting
+`CompileOptions::require_explicit_clock` also disables synthesis, so a graph that needs
+a clock must provide one explicitly to compile. Declared-but-unselected
+clocks still produce a compilation error. See the SDK's
+[time and clocks guide](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/getting-started/time-and-clocks)
+for clock selection and parent bindings.
 
-These are three of the available triggers. See the SDK 5.0
-[temporal contracts guide](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/building-operators/temporal-contracts)
+These are three of the available triggers. See the SDK 5.1
+[temporal contracts guide](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/building-operators/temporal-contracts)
 for other triggers, input selection and missing-data policies.
 
 A subscription callback corresponds to `OnEach`, and a timer to `OnClock`. The difference is
@@ -129,7 +136,7 @@ The default policy, `kBlocking`, preserves accepted samples and applies backpres
 queue is full. It can return `kBackpressured` instead of waiting; propagating that error from
 `compute()` normally fails the run. The alternative, `kDropOldest`, keeps the newest samples
 up to the queue depth and replaces the oldest. See the SDK's
-[queue policy contract](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/getting-started/composing-a-graph#tune-an-edge-with-connectionoptions).
+[queue policy contract](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/getting-started/composing-a-graph#tune-an-edge-with-connectionoptions).
 
 Keep-last history and drop-oldest are alike: both keep the most recent samples when the queue
 is full. They differ in scope and defaults. QoS is negotiated between two endpoints and

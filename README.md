@@ -56,8 +56,7 @@ These commands run on x86_64 only.
 
 ```bash
 # Terminal 1: simulator. Start the two terminals in either order.
-./isaac_sim run --scene operators/unitree_g1/assets/g1_static_apple_ucx.usda \
-  -- --substeps 4
+./isaac_sim run --scene operators/unitree_g1/assets/g1_static_apple_ucx.usda
 
 # Terminal 2: controller. The first run builds five TensorRT engines (several minutes).
 ./isaac_os run gr00t_n1_7_wbc_g1 sim
@@ -90,4 +89,5 @@ This project is currently not accepting contributions.
 - [applications/](applications/): application graphs, configs, and `metadata.json` run modes.
 - [operators/](operators/): reusable Holoscan operators and subgraphs.
 - [common/](common/): shared libraries and utilities.
-- [messages/](messages/): FlatBuffers message schemas.
+- [modules/robotics/](modules/robotics/): reusable pose-tree, schema, ROS 2, and recording/replay components,
+  with public headers, CMake packaging, tests, examples, and documentation.

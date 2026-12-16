@@ -9,6 +9,9 @@
 #include <string>
 
 #include <holoscan/core/graph.hpp>
+#include <holoscan/core/tensor_contract.hpp>
+#include <holoscan/core/tensor_dtype.hpp>
+#include <holoscan/sensor_io/sensor_schema_package.hpp>
 #include <holoscan/time/synthetic_clock.hpp>
 
 #include "operators/ucxx_ops/ucxx_connect_op.h"
@@ -43,6 +46,20 @@ inline UnitreeSimUcxSubgraph add_unitree_sim_ucx_subgraph(
                                               TimestampSource::kGraphClock);
   auto image_rx = graph.op<ImageUcxxReceiverOp>("image_rx", endpoint, 0x1018c86bULL, 65536U,
                                                 1920U * 1080U * 4U, TimestampSource::kMessage);
+  // Declare this camera's tensor layout for SDK 5.1 graph validation:
+  // uint8 HWC means [height, width, channels]. The RGB viewer requires 3 channels.
+  // Keep CUSTOM to preserve Holoviz's support for images without a named encoding.
+  // The configured RGB layer supplies their interpretation and checks the layout.
+  // CUSTOM is supported for visualization; the inference adapter requires RGB8.
+  graph.configure(image_rx->out_message)
+      .produces_field(
+          holoscan::schema::ImageFields::encoding,
+          {holoscan::schema::ImageEncoding_RGB8, holoscan::schema::ImageEncoding_CUSTOM})
+      .produces_tensor(holoscan::TensorOutputSpec{
+          .representation = {.memory_kind = holoscan::MemoryKind::kCudaDevice,
+                             .dtype = holoscan::dtype::kUInt8,
+                             .rank = 3U,
+                             .axis_layout = holoscan::TensorAxisLayout::kHWC}});
   auto command_tx = graph.op<JointCommandUcxxSenderOp>("command_tx", endpoint, 0x3ad708d3ULL);
   auto advance =
       graph.op<SyntheticClockAdvanceOp>("advance_simulation_clock", SyntheticClockState{clock});

@@ -18,7 +18,7 @@ target_link_libraries(mock_so101_reach
     holoscan::config_io
     holoscan::core
     holoscan::params
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
     isaac::common::so101_cpu_messages
     isaac::operators::so101
     isaac::operators::so101_reach

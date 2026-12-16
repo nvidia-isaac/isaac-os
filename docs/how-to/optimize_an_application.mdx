@@ -11,14 +11,16 @@ Holoscan SDK. Use profiling to identify bottlenecks, partition CPU and GPU resou
 and reduce delays from memory allocation, synchronization, and data dependencies.
 </Note>
 
+<llms-only>
+Before doing this task, read [For agents](/isaac-os/for-agents).
+Find the application, critical workloads and performance goal in the conversation and
+the user's project. Follow the [optimization skill](../../skills/optimize-application/SKILL.md).
+</llms-only>
+
 <llms-ignore>
 <Prompt title="✨ Agent prompt: Optimize an application" hidePrompt actions={["cursor"]}>
-Find the target application, its critical workloads and the performance goal in
-our conversation and project. Ask me for missing details.
-Follow the [optimization guide](/isaac-os/how-to/optimize-an-application) and
-the [optimization skill](../../skills/optimize-application/SKILL.md) to find
-bottlenecks and reduce latency and jitter. Keep output rates, data freshness and
-correctness. Compare the results before and after.
+Read [For agents](/isaac-os/for-agents) then follow the
+[optimization guide](/isaac-os/how-to/optimize-an-application).
 </Prompt>
 </llms-ignore>
 

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -13,6 +14,14 @@
 #include <holoscan/core/expected.hpp>
 
 namespace isaac {
+
+/// Precision TensorRT may build an engine's layers in.
+enum class TensorRTPrecision : std::uint8_t {
+  /// FP32 layers; TensorRT may still run matrix maths in TF32.
+  kFp32,
+  /// BF16 layers wherever TensorRT finds them faster, FP32 elsewhere.
+  kBf16,
+};
 
 /// Owns a TensorRT engine, runtime, and execution context.
 ///
@@ -30,9 +39,11 @@ class TensorRTEngine {
   /// Load a cached engine or build from ONNX and cache it alongside the ONNX file.
   /// @param log_prefix  Prefix prepended to all TRT log messages.
   /// @param onnx_path   Path to the ONNX model; engine cached next to it keyed on GPU+version.
+  /// @param precision   Precision to build in; BF16 engines are cached under their own name.
   /// @return            The engine on success, or an error message string on failure.
   static holoscan::expected<std::unique_ptr<TensorRTEngine>, holoscan::RuntimeError> create(
-      const std::string& log_prefix, const std::string& onnx_path);
+      const std::string& log_prefix, const std::string& onnx_path,
+      TensorRTPrecision precision = TensorRTPrecision::kFp32);
 
   ~TensorRTEngine() = default;
 

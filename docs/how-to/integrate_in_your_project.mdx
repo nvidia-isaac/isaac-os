@@ -11,14 +11,18 @@ This guide provides instructions to import some of the reusable components from 
 
 </Note>
 
+<llms-only>
+Before doing this task, read [For agents](/isaac-os/for-agents).
+Find the project's build setup and required Isaac OS components in the conversation and
+the user's project. If the build environment is undecided, ask whether to reuse the Isaac OS
+Dockerfile and Holoscan CLI or keep the project's environment and tooling. Use the
+project's CMake build.
+</llms-only>
+
 <llms-ignore>
 <Prompt title="✨ Agent prompt: Integrate Isaac OS components" hidePrompt actions={["cursor"]}>
-Find my project's build setup and the Isaac OS components it needs in our
-conversation and project. If it is not clear, ask me first if I want to reuse
-the Isaac OS Dockerfile and the Holoscan CLI, or keep my own environment and
-build tooling. Ask me for other missing details.
-Follow [Integrate in your project](/isaac-os/how-to/integrate-in-your-project).
-Use my project's CMake build, and verify that the selected targets compile and link.
+Read [For agents](/isaac-os/for-agents) then follow
+[Integrate in your project](/isaac-os/how-to/integrate-in-your-project).
 </Prompt>
 </llms-ignore>
 
@@ -37,7 +41,7 @@ Use a development environment with:
 - CMake 4.0 or newer. On Ubuntu, install it from the [Kitware APT repository](https://apt.kitware.com/).
 - CUDA 13 toolkit. On x86_64, install [CUDA 13.2](https://developer.nvidia.com/cuda-13-2-0-download-archive?target_os=Linux).
   JetPack 7 already includes it.
-- [Holoscan SDK 5.0](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/setup/sdk-installation) prebuilt.
+- [Holoscan SDK 5.1 prebuilt](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/setup/sdk-installation).
   Set `CMAKE_PREFIX_PATH` or `Holoscan_ROOT` to its installation prefix.
 - The dependencies of the components you select.
 - Network access for component dependencies not already installed or cached.
@@ -72,7 +76,7 @@ Select components in CMake:
   Select operators by name with the `OP_<name>=ON` CMake configuration flag.
 2. **Libraries**: under [common/](../../common).
   Select registered libraries by name with the `LIB_<name>=ON` CMake configuration flag.
-3. **Wire message schemas**: under [messages/](../../messages).
+3. **Wire message schemas**: under [modules/robotics/schemas/wire](../../modules/robotics/schemas/wire).
   These are always configured, and build when a linked target requires them.
 
 <Note>
@@ -173,6 +177,8 @@ cmake -S . -B build # -G Ninja
 cmake --build build
 ./build/my_app
 ```
+
+Confirm that the selected targets compile and link successfully in the project's build.
 
 <Info>
 To use Isaac OS with a coding agent in your project, give your agent the

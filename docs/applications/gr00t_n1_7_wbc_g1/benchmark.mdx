@@ -117,9 +117,32 @@ Each condition was measured once for one hour.
 
 GR00T commands are forwarded on the 50 Hz WBC update cycle. A result that misses
 one update waits for the next, which can add about 20 ms to image-to-command latency.
+
+The mock camera supplies images at 30 Hz; GR00T selects images at 5 Hz. The measured
+GR00T operator span stays near 114–116 ms. The action handler forwards each result on a
+50 Hz WBC tick (every 20 ms), so the wait after inference depends on when inference
+finishes relative to that tick. This produces three observed end-to-end latency bands: about
+120.25, 126.92, and 133.6 ms. The band change is in the handoff timing, not a comparable
+change in GR00T operator time.
+
+Results may fall in different latency bands. Report each run rather than only a pooled
+mean. These bands were observed on core-isolated machines running both supported
+operating systems: Ubuntu and Yocto.
 In these captures, Green Context reduced WBC tail latency. GR00T image-to-command
 latency had a lower median but a higher p99.9. These measurements do not establish
 the cause of differences between machines.
+
+| Run | Responses | Avg (ms) | P50 (ms) | P99.9 (ms) | Max (ms) | StdDev (ms) | Budget exceedances |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| run01 | 4500 | 126.9122 | 126.9152 | 126.9325 | 126.9517 | 0.1175 | 0 |
+| run02 | 4500 | 120.2451 | 120.2466 | 120.2691 | 120.2904 | 0.0320 | 0 |
+| run03 | 4500 | 126.9110 | 126.9133 | 126.9333 | 126.9627 | 0.0655 | 0 |
+| run04 | 4500 | 126.9180 | 126.9213 | 126.9592 | 126.9890 | 0.0835 | 0 |
+| run05 | 4500 | 120.2511 | 120.2541 | 120.2684 | 120.2711 | 0.0641 | 0 |
+| run06 | 4500 | 133.5844 | 133.5875 | 133.6009 | 133.6357 | 0.0774 | 0 |
+| run07 | 4499 | 120.2505 | 120.2533 | 120.2718 | 120.3405 | 0.0700 | 0 |
+| run08 | 4500 | 120.2494 | 120.2537 | 120.2953 | 120.3135 | 0.0853 | 0 |
+| run09 | 4500 | 133.5888 | 133.5906 | 133.6034 | 133.6586 | 0.0522 | 0 |
 
 ### WBC results
 
@@ -195,6 +218,9 @@ Matched / selected counts refer to first responses. Counts are not pooled across
 </Accordion>
 
 ## Run the benchmark
+
+The following sections use the application container. For the prebuilt Isaac OS
+Yocto image, follow [Run on Yocto](#run-on-yocto).
 
 <Info>
 Before benchmarking, check your AGX Thor host for settings that may limit performance.
@@ -291,3 +317,133 @@ nsys stats --report-dir /workspace/isaac_os/tools/profiling \
 Expect about 180,000 matched WBC messages and 18,000 matched images in each one-hour
 window. About 108,000 images are eligible at 30 Hz; unmatched images have no visible
 response on this exact path because inference selects images at 5 Hz.
+
+### Run on Yocto
+
+Verify the image with [Prepare the target for benchmarks](/isaac-os/tutorials/yocto-agx-thor-demo#prepare-the-target-for-benchmarks)
+after boot. The image applies OS tuning at startup. The runner checks those
+settings before every run; it does not change them.
+
+Run as root on AGX Thor. The image must include the mock executable, the
+Yocto runner (`tools/benchmarks/yocto_benchmark.py`), and Nsight Systems
+2026.3.1. The runner is included in `isaac-os-ptest`.
+
+```bash
+BENCH=/usr/lib/isaac-os/ptest/source/tools/benchmarks/yocto_benchmark.py
+python3 "$BENCH" run gr00t-wbc
+```
+
+The default is a 20-second warmup, a 900-second measurement window, and a
+two-second response margin at 50 Hz: 46,100 final joint commands. WBC uses CPU 13
+and two GPU SMs through a Green Context; GR00T uses CPU 12. Controller and
+background work use CPUs 1 and 0. This 15-minute measurement is separate from
+the one-hour container campaigns above.
+
+An unprofiled 500-command readiness run builds or loads the model engines first.
+First-use engine creation can take much longer than those commands; readiness
+has a one-hour failure timeout. The timed capture has a separate deadline.
+
+Expected terminal output, with a different result-directory suffix for each run:
+
+```text
+Results: /data/test-results/isaac-os-gr00t-wbc.<suffix>
+Checking host settings.
+Running readiness checks.
+Readiness passed.
+Measuring for 900 seconds after warmup.
+Capture completed.
+Workstation analysis is required before this capture can pass validation.
+```
+
+Exit status `0` at this stage means capture completed, not that latency validation
+passed. In `status.json`, the state is `captured`, capture status is `0`, and
+validation status is `null`. The target may produce `profile.qdstrm` without
+`profile.nsys-rep`; the workstation step imports that raw stream.
+
+`--seconds` changes the measurement duration. `--results-root` selects persistent
+storage; the default is `/data/test-results`. Each invocation creates a unique
+directory. `--nsys-root` overrides the target installation root, whose default is
+`/opt/nvidia/nsight-systems/2026.3.1`.
+
+The runner retains `run.json`, `status.json`, `provenance.json`, readiness and
+application logs, Nsight version, configuration and executable identity,
+before/after system evidence, hardware monitoring, and a matching analysis-tool
+bundle. It stops its own processes and monitor after completion, failure,
+timeout, or interruption. Retain failed directories; `status.json` names the
+failed stage. Timeouts return `124`; interruption returns `130` or `143`.
+
+#### Copy results to the build host
+
+Use the exact target path printed by the run and the absolute `HOST_RESULT_DIR`
+printed during the image build:
+
+```bash
+GR00T_REMOTE_DIR=/data/test-results/isaac-os-gr00t-wbc.REPLACE_WITH_PRINTED_SUFFIX
+HOST_RESULT_DIR=/absolute/path/to/tegra-demo-distro/yocto-results
+mkdir -p "$HOST_RESULT_DIR"
+scp -r "root@192.168.55.1:$GR00T_REMOTE_DIR" "$HOST_RESULT_DIR/"
+GR00T_TEST_DIR="$HOST_RESULT_DIR/${GR00T_REMOTE_DIR##*/}"
+```
+
+#### Analyze on the build host
+
+Use native x86-64 Ubuntu with the Nsight Systems CLI and importer matching the
+recorded target version. See [Profile an Application](/isaac-os/how-to/profile-an-application)
+for reporting concepts. The runner uses the retained data-flow report script,
+measurement window, and exact port paths instead of tools from a newer checkout.
+
+<Accordion title="Install the matching workstation analysis tools">
+
+On native x86-64 Ubuntu:
+
+```bash
+GR00T_TOOLS_DIR="$HOST_RESULT_DIR/.cache/gr00t-nsight"
+mkdir -p "$GR00T_TOOLS_DIR"
+sudo apt-get update
+sudo apt-get install -y curl python3 openssh-client
+curl -fL -o "$GR00T_TOOLS_DIR/nsight-systems-cli.deb" \
+  https://developer.nvidia.com/downloads/assets/tools/secure/nsight-systems/2026_3/NsightSystems-linux-cli-public-2026.3.1.157-3804839.deb
+sudo apt-get install -y "$GR00T_TOOLS_DIR/nsight-systems-cli.deb"
+/opt/nvidia/nsight-systems-cli/2026.3.1/target-linux-x64/nsys --version
+/opt/nvidia/nsight-systems-cli/2026.3.1/host-linux-x64/QdstrmImporter --version
+```
+
+</Accordion>
+
+```bash
+python3 "$GR00T_TEST_DIR/analysis-tools/yocto_benchmark.py" analyze gr00t-wbc --results-dir "$GR00T_TEST_DIR"
+```
+
+The workstation installation root defaults to
+`/opt/nvidia/nsight-systems-cli/2026.3.1`. Use `--nsys-root` if it is installed
+elsewhere. The analyzer rejects a tool-version mismatch.
+
+Example output for the default 900-second window. Latency values vary by run:
+
+```text
+Path   Responses     Hz   Avg (ms)   P50 (ms)  P99.9 (ms)   Max (ms) Budget (ms) Exceedances
+WBC        45000   50.0     0.2423     0.2719      0.3166     0.3660          20           0
+GR00T       4500    5.0   120.2451   120.2487    120.2684   120.2881         200           0
+WBC and GR00T validation passed.
+Results: /absolute/path/to/tegra-demo-distro/yocto-results/isaac-os-gr00t-wbc.<suffix>
+```
+
+Exit status `0` and state `passed` in `status.json` mean both reports passed.
+The analyzer checks capture duration, complete CSV rows, exact port paths,
+response counts, source-count consistency, completion rates, finite latency metrics, and zero
+budget exceedances. The budgets are 20 ms for WBC and 200 ms for GR00T. Trace-health
+warnings, partial captures, missing results, or budget exceedances fail validation.
+WBC allows one response above or below the expected count at the measurement
+window boundary (44,999–45,001 for 900 seconds). Matched sources, sink completions,
+and selected responses must still agree with the measured response count. The
+full capture coverage, 50 Hz rate, and 20 ms deadline checks still apply.
+
+The image source runs at 30 Hz while inference selects images at 5 Hz. Unmatched
+GR00T source images are expected and are not treated as transport loss. Source
+counts do not have to equal exactly 30 times the window duration; measurement
+boundaries can change those counts. These mock paths do not measure physical
+robot response.
+
+Keep `validation.json`, both summary CSVs, report stderr, the raw capture,
+matching helpers, and all logs with the image provenance. Copy evidence before
+reflashing. No manual OS restoration is needed after a normal run.

@@ -3,14 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <utility>
+#include <vector>
 
 #include <flatbuffers/flatbuffer_builder.h>
 #include <gtest/gtest.h>
@@ -120,6 +124,67 @@ isaac::JointCommandChunkCpuT make_chunk() {
   message.kd[2U] = 1.5F;
   message.image_capture_time_ns = 123456789LL;
   return message;
+}
+
+TEST(JointCommandChunkCpu, FactoryCopiesJointMajorBuffersAndTimestamp) {
+  std::array<float, 4> position{1.0F, 2.0F, 3.0F, 4.0F};
+  std::array<float, 4> effort{-1.0F, -2.0F, -3.0F, -4.0F};
+  std::array<float, 2> kp{10.0F, 20.0F};
+  std::array<float, 2> kd{1.0F, 2.0F};
+  const auto chunk = make_joint_command_chunk_cpu(position, effort, kp, kd, 2U, 2U, 123456789LL);
+  ASSERT_TRUE(chunk);
+
+  position.fill(0.0F);
+  effort.fill(0.0F);
+  kp.fill(0.0F);
+  kd.fill(0.0F);
+  EXPECT_EQ(chunk->joint_count, 2U);
+  EXPECT_EQ(chunk->action_count, 2U);
+  EXPECT_EQ(chunk->image_capture_time_ns, 123456789LL);
+  EXPECT_EQ(chunk->position, (std::vector<float>{1.0F, 2.0F, 3.0F, 4.0F}));
+  EXPECT_EQ(chunk->effort, (std::vector<float>{-1.0F, -2.0F, -3.0F, -4.0F}));
+  EXPECT_EQ(chunk->kp, (std::vector<float>{10.0F, 20.0F}));
+  EXPECT_EQ(chunk->kd, (std::vector<float>{1.0F, 2.0F}));
+  EXPECT_TRUE(validate_joint_command_chunk(*chunk));
+}
+
+TEST(JointCommandChunkCpu, FactoryRejectsZeroOrOversizedDimensions) {
+  EXPECT_FALSE(make_joint_command_chunk_cpu({}, {}, {}, {}, 0U, 1U, 0));
+  EXPECT_FALSE(make_joint_command_chunk_cpu({}, {}, {}, {}, 1U, 0U, 0));
+  EXPECT_FALSE(make_joint_command_chunk_cpu({}, {}, {}, {},
+                                            std::numeric_limits<std::uint32_t>::max(),
+                                            std::numeric_limits<std::uint32_t>::max(), 0));
+}
+
+TEST(JointCommandChunkCpu, FactoryPreservesNonfinitePayload) {
+  const std::array<float, 1> position{std::numeric_limits<float>::quiet_NaN()};
+  const std::array<float, 1> values{0.0F};
+  const auto chunk = make_joint_command_chunk_cpu(position, values, values, values, 1U, 1U, 0);
+  ASSERT_TRUE(chunk);
+  ASSERT_EQ(chunk->position.size(), 1U);
+  EXPECT_TRUE(std::isnan(chunk->position.front()));
+}
+
+TEST(JointCommandChunkCpu, FactoryRejectsShortAndLongActionBuffers) {
+  const std::array<float, 5> values{};
+  const std::span<const float> actions{values.data(), 4};
+  const std::span<const float> gains{values.data(), 2};
+  for (const std::size_t size : {3U, 5U}) {
+    const std::span<const float> invalid{values.data(), size};
+    EXPECT_FALSE(make_joint_command_chunk_cpu(invalid, actions, gains, gains, 2U, 2U, 0));
+    EXPECT_FALSE(make_joint_command_chunk_cpu(actions, invalid, gains, gains, 2U, 2U, 0));
+  }
+}
+
+TEST(JointCommandChunkCpu, FactoryRejectsShortAndLongGainBuffers) {
+  const std::array<float, 4> values{};
+  const std::span<const float> actions{values};
+  const std::span<const float> gains{values.data(), 2};
+  for (const std::size_t size : {1U, 3U}) {
+    const std::span<const float> invalid{values.data(), size};
+    EXPECT_FALSE(make_joint_command_chunk_cpu(actions, actions, invalid, gains, 2U, 2U, 0));
+    EXPECT_FALSE(make_joint_command_chunk_cpu(actions, actions, gains, invalid, 2U, 2U, 0));
+  }
 }
 
 TEST(JointCommandChunkCpu, TransportsJointMajorActionChunk) {

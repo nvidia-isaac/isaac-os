@@ -12,17 +12,30 @@ them on AGX Thor or Linux x86_64 with an NVIDIA GPU, then checks the result.
 See [platform support](/isaac-os/reference/platforms) for device and software versions.
 </Note>
 
+<llms-only>
+Before doing this task, read [For agents](/isaac-os/for-agents).
+Find the host platform and workload in the conversation and the user's project. Tell the
+user before applying a change that needs a reboot or ends graphical sessions.
+</llms-only>
+
 <llms-ignore>
 <Prompt title="✨ Agent prompt: Optimize my host" hidePrompt actions={["cursor"]}>
-Find my host platform and its workload in our conversation and project. Ask me
-for missing details.
-Follow [Optimize your host](/isaac-os/how-to/optimize-your-host) to inspect the
-host and apply the applicable settings. Check the effective settings. Before you
-apply a change that needs a reboot or ends graphical sessions, tell me.
+Read [For agents](/isaac-os/for-agents) then follow
+[Optimize your host](/isaac-os/how-to/optimize-your-host).
 </Prompt>
 </llms-ignore>
 
 ## Before tuning
+
+Isaac OS supports AGX Thor with JetPack 7.2.2 / Jetson Linux R39.2.2.
+Check the installed BSP and running kernel on the host:
+
+```bash
+dpkg-query -W nvidia-l4t-core
+uname -r
+```
+
+The preflight below checks runtime settings, not the installed BSP version.
 
 - On AGX Thor, check your host first with
   [`tools/host_preflight.py`](../../tools/host_preflight.py) from the checkout root,
@@ -73,7 +86,7 @@ follow [Run without a desktop](#run-without-a-desktop) after installation if you
 ### Use a real-time kernel
 
 `PREEMPT_RT` allows more kernel work to be preempted, which can reduce scheduling
-jitter. Follow the [Jetson Linux R39.2.1 real-time kernel instructions][rt-kernel]
+jitter. Follow the [Jetson Linux R39.2.2 real-time kernel instructions][rt-kernel]
 for packages matching your installed release. The RT kernel can be installed
 alongside the generic kernel without reflashing.
 
@@ -137,7 +150,7 @@ instead of overwriting an earlier backup.
 <Tabs>
 <Tab title="AGX Thor">
 
-The prebuilt JetPack 7.2.1 kernels support these isolation options, which the Thor
+The prebuilt JetPack 7.2.2 kernels support these isolation options, which the Thor
 reference setup uses:
 
 ```text
@@ -291,7 +304,7 @@ Lock clocks after the boot changes above.
 <Tabs>
 <Tab title="AGX Thor">
 
-For JetPack 7.2.1, check the [AGX Thor power guide][thor-power] and confirm which
+For JetPack 7.2.2, check the [AGX Thor power guide][thor-power] and confirm which
 mode ID selects the power budget you need. The AGX Thor reference uses the qualified
 120W mode (mode `1` on T5000).
 
@@ -593,9 +606,9 @@ commands from each section above and record the results with your measurements.
 
 [systemctl]: https://www.freedesktop.org/software/systemd/man/latest/systemctl.html
 [sdkm]: https://docs.nvidia.com/sdk-manager/install-with-sdkm-jetson/index.html
-[rt-kernel]: https://docs.nvidia.com/jetson/archives/r39.2.1/DeveloperGuide/SD/Kernel/RealTimeKernel.html
+[rt-kernel]: https://docs.nvidia.com/jetson/archives/r39.2.2/DeveloperGuide/SD/Kernel/RealTimeKernel.html
 [thor-quickstart]: https://docs.nvidia.com/jetson/agx-thor-devkit/user-guide/latest/quick_start.html
-[thor-power]: https://docs.nvidia.com/jetson/archives/r39.2.1/DeveloperGuide/SD/PlatformPowerAndPerformance/JetsonThor.html
+[thor-power]: https://docs.nvidia.com/jetson/archives/r39.2.2/DeveloperGuide/SD/PlatformPowerAndPerformance/JetsonThor.html
 [nvidia-smi]: https://docs.nvidia.com/deploy/nvidia-smi/index.html
 [managed-irq]: https://docs.kernel.org/core-api/irq/managed_irq.html
 [grub-kernel-options]: https://ubuntu.com/real-time/docs/how-to/modify-kernel-boot-parameters/

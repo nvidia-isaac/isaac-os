@@ -95,6 +95,7 @@ void AgileWbcOp::start() {
   }
 
   n_sdk_joints_ = static_cast<int>(config.sdk_joint_order.size());
+  quat_order_ = config.quat_order == "xyzw" ? QuaternionOrder::kXyzw : QuaternionOrder::kWxyz;
   const int policy_joint_count = static_cast<int>(config.policy_joint_order.size());
   const int action_joint_count = static_cast<int>(config.action_joint_order.size());
   struct StartGuard {
@@ -447,12 +448,7 @@ holoscan::expected<void, holoscan::Error> AgileWbcOp::compute(holoscan::Executio
   h_ang_vel_scaled_[0] = imu_input.angular_velocity.x() * static_cast<float>(config.ang_vel_scale);
   h_ang_vel_scaled_[1] = imu_input.angular_velocity.y() * static_cast<float>(config.ang_vel_scale);
   h_ang_vel_scaled_[2] = imu_input.angular_velocity.z() * static_cast<float>(config.ang_vel_scale);
-  const std::array<float, 4U> orientation{
-      imu_input.orientation.w(),
-      imu_input.orientation.x(),
-      imu_input.orientation.y(),
-      imu_input.orientation.z(),
-  };
+  const auto orientation = quaternion_to_array(imu_input.orientation, quat_order_);
 
   require_cuda(cudaMemcpyAsync(t_quat_w_.Data(), orientation.data(),
                                orientation.size() * sizeof(float), cudaMemcpyHostToDevice, stream),

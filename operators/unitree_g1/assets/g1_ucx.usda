@@ -81,6 +81,7 @@ def Xform "g1" (
             )
             prepend uint inputs:execIn.connect = </g1/ActionGraph/on_physics_step.outputs:step>
             custom uint inputs:step = 1
+            custom double isaac:controlRateHz = 50
             token node:type = "isaacsim.core.nodes.IsaacSimulationGate"
             int node:typeVersion = 1
             custom uint outputs:execOut (

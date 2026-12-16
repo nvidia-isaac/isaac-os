@@ -1,6 +1,6 @@
 # mcap_logger_reference
 
-Minimal reference application for `common/mcap_logger`. Every operator is a
+Minimal reference application for `holoscan::robotics::mcap_logger`. Every operator is a
 `holoscan::OnClock`-driven generator (20 Hz) with no external driver, and every stream is
 deterministic -- computed from tick count rather than wall-clock time, so a run's recorded values
 are exactly reproducible regardless of scheduling jitter:

@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 # Isaac OS Concepts
 
 <Note>
-Isaac OS applications are built on [Holoscan SDK 5.0](https://www.holoscan.org/sdk/)
+Isaac OS applications are built on [Holoscan SDK 5.1](https://www.holoscan.org/sdk/)
 graphs, which can also exchange data with other graphs and frameworks through external
 topics. This page introduces the concepts needed to read or write one: operators and
 messages, graph composition, execution and connections outside the graph.
@@ -21,15 +21,15 @@ produce data without an input; sinks can consume data without an output.
 A **message** carries a payload between connected ports. Isaac OS uses generated
 FlatBuffers schema types for data such as joint states and commands, and schema
 payloads containing tensors for images. Holoscan also supports scalar and tensor
-payloads. See [payload types](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/data-and-payloads/payload-type-rules)
+payloads. See [payload types](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/data-and-payloads/payload-type-rules)
 and the [Isaac OS message catalog](/isaac-os/reference/components#messages).
 
 A **temporal contract** states what triggers an operator, which input samples it
 uses and what to do when data is missing. For example, `OnEach` reacts to each
 accepted sample on one input, while `OnClock` drives periodic work. A graph's
 **clock** supplies its time domain: applications use real time for hardware and
-can use synthetic time for simulation. See [temporal contracts](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/building-operators/temporal-contracts)
-and [time and clocks](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/getting-started/time-and-clocks).
+can use synthetic time for simulation. See [temporal contracts](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/building-operators/temporal-contracts)
+and [time and clocks](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/getting-started/time-and-clocks).
 
 ## Application Composition
 
@@ -57,8 +57,8 @@ flowchart LR
     linkStyle default stroke:#76B900,stroke-width:3px
 ```
 
-See [graph composition](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/getting-started/composing-a-graph)
-and [reusable graphs](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/composing-applications/reusable-graphs).
+See [graph composition](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/getting-started/composing-a-graph)
+and [reusable graphs](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/composing-applications/reusable-graphs).
 
 ## Compose, compile and run
 
@@ -69,10 +69,10 @@ starting the plan with `holoscan::run_async(plan)`.
 
 The returned **run session** owns the running work. The application can request a
 stop, wait for completion and inspect the termination status. See
-[compiling a plan](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/getting-started/compile-and-check)
-and [running and stopping](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/getting-started/running-and-stopping).
+[compiling a plan](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/getting-started/compile-and-check)
+and [running and stopping](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/getting-started/running-and-stopping).
 
-The plan assigns operators to [execution partitions](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/composing-applications/graph-composition#execution-partitions). Callbacks within one
+The plan assigns operators to [execution partitions](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/composing-applications/graph-composition#execution-partitions). Callbacks within one
 partition run serially; different partitions can run concurrently. Several Isaac
 OS applications place control, camera and inference work in named partitions.
 The [robot control benchmark](/isaac-os/reference/applications/robot-control-benchmark)
@@ -85,17 +85,17 @@ connect the graph to external publishers and subscribers. Isaac OS uses these
 boundaries for [ROS 2 transport](/isaac-os/how-to/connect-a-ros-2-graph) and
 [MCAP recording](/isaac-os/how-to/record-and-inspect-data-with-mcap-and-foxglove) and
 [replay](/isaac-os/how-to/replay-a-recording-into-a-graph).
-See [external topics](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/composing-applications/external-topics)
+See [external topics](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/composing-applications/external-topics)
 for the SDK contract.
 
 ## Learn about Holoscan basics
 
-- [Your first pipeline](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/getting-started/first-pipeline)
+- [Your first pipeline](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/getting-started/first-pipeline)
   walks through a complete application.
-- [Writing an operator](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/getting-started/first-operator)
-  explains the operator interface; the [Python guide](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/python)
+- [Writing an operator](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/getting-started/first-operator)
+  explains the operator interface; the [Python guide](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/python)
   covers Python authoring.
 - [Holoscan Modules](https://www.holoscan.org/modules/) and the
   [Isaac OS component catalog](/isaac-os/reference/components) list reusable components.
-- [Custom FlatBuffer schemas](https://docs.nvidia.com/holoscan/sdk-user-guide/5-0-latest/data-and-payloads/custom-flatbuffer-schemas)
+- [Custom FlatBuffer schemas](https://docs.nvidia.com/holoscan/sdk-user-guide/5-1-latest/data-and-payloads/custom-flatbuffer-schemas)
   explains how to define message payloads.

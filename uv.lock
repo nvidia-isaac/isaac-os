@@ -4,10 +4,10 @@ requires-python = ">=3.11"
 
 [[package]]
 name = "holoscan-cli"
-version = "5.0.0"
+version = "5.1.0"
 source = { registry = "https://pypi.nvidia.com/" }
 wheels = [
-    { url = "https://pypi.nvidia.com/holoscan-cli/holoscan_cli-5.0.0-py3-none-any.whl", hash = "sha256:e5a41344d620ab1c8dddfe499867cc3d37e882e65a06fce87ed4daab90ee6450" },
+    { url = "https://pypi.nvidia.com/holoscan-cli/holoscan_cli-5.1.0-py3-none-any.whl", hash = "sha256:f16c38fe524bdea708cc15467c620a1556ea7a4a10eed8b848bba0f415cec8bc" },
 ]
 
 [[package]]
@@ -19,4 +19,4 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "holoscan-cli", specifier = "==5.0.0" }]
+requires-dist = [{ name = "holoscan-cli", specifier = "==5.1.0" }]

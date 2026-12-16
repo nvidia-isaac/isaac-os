@@ -23,10 +23,9 @@
 #include <holoscan/core/errors.hpp>
 #include <holoscan/core/sample.hpp>
 #include <holoscan/logger/logger.hpp>
+#include <holoscan/robotics/pose_tree/pose_tree.hpp>
 #include <holoscan/sensor_io/provenance.hpp>
 
-#include "common/pose_tree/math/pose3.hpp"
-#include "common/pose_tree/math/so3.hpp"
 #include "operators/cuvslam/calibration_mapping.h"
 
 namespace isaac::os::ops {
@@ -184,7 +183,7 @@ void CuvslamOp::start() {
     throw std::runtime_error(
         "Visual odometry was not given the tree of coordinate frames to publish into.");
   }
-  isaac::os::pose_tree::PoseTree& tree = *pose_tree_;
+  holoscan::robotics::pose_tree::PoseTree& tree = *pose_tree_;
   const auto odometry_frame = tree.find_or_create_frame(odometry_frame_);
   const auto rig_frame = tree.find_or_create_frame(rig_frame_);
   if (!odometry_frame || !rig_frame) {
@@ -544,11 +543,12 @@ void CuvslamOp::record_in_pose_tree(const cuvslam::PoseEstimate& estimate) {
   const cuvslam::Pose& pose = estimate.world_from_rig->pose;
   const double estimate_time_s =
       std::chrono::duration<double>(std::chrono::nanoseconds(estimate.timestamp_ns)).count();
-  const isaac::os::pose_tree::Pose3d odometry_t_rig{
-      isaac::os::pose_tree::SO3d::from_quaternion(isaac::os::pose_tree::Quaternion<double>(
-          pose.rotation[3], pose.rotation[0], pose.rotation[1], pose.rotation[2])),
-      isaac::os::pose_tree::Vector3<double>(pose.translation[0], pose.translation[1],
-                                            pose.translation[2])};
+  const holoscan::robotics::pose_tree::Pose3d odometry_t_rig{
+      holoscan::robotics::pose_tree::SO3d::from_quaternion(
+          holoscan::robotics::pose_tree::Quaternion<double>(pose.rotation[3], pose.rotation[0],
+                                                            pose.rotation[1], pose.rotation[2])),
+      holoscan::robotics::pose_tree::Vector3<double>(pose.translation[0], pose.translation[1],
+                                                     pose.translation[2])};
   if (!pose_tree_->set(odometry_frame_id_, rig_frame_id_, estimate_time_s, odometry_t_rig)) {
     HOLOSCAN_LOG_WARN("Unable to record where the camera rig was at {:.6f} s.", estimate_time_s);
   }

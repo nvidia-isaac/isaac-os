@@ -28,3 +28,26 @@ requirements.
   comment style to `FILE_TYPE_CONFIG`, or exempt the file in `EXEMPT_SUFFIXES`,
   `EXEMPT_NAMES` or `EXEMPT_PATH_PATTERNS`. Extensionless dotfiles such as `.gitignore`
   are exempt.
+
+## Robotics Metadata Check
+
+The `check-robotics-metadata` hook checks the Robotics module descriptor and its example
+application descriptors against the schemas shipped in `holoscan-cli==5.1.0`. It uses the
+upstream validator and its local schema files. It does not copy schemas or run commands from
+metadata. The `test-robotics-metadata` hook checks failure cases against the same validator.
+
+Both hooks run through `tools/lint/run_lint.sh --all-files`, including the existing CI lint job.
+Their isolated Python environments require Python 3.11 or newer. The hooks install their pinned
+dependencies automatically; no host package installation is needed. Update their CLI pin together
+with the repository's `pyproject.toml` pin. The check rejects a version mismatch.
+
+To run only these checks:
+
+```sh
+pre-commit run check-robotics-metadata --all-files
+pre-commit run test-robotics-metadata --all-files
+```
+
+The check requires the module and pose-tree example descriptors. It also checks metadata in
+additional Robotics examples. Missing files, invalid JSON, wrong descriptor envelopes, and schema
+violations return a failing exit status. Other application metadata remains outside this check.

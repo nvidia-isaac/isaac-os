@@ -56,7 +56,7 @@ BLOCK_COMMENT_END = {
 
 # Special file name patterns (name, comment_delimiter).
 SPECIAL_FILE_PATTERNS = [
-    (lambda name: name == 'CMakeLists.txt', '#'),
+    (lambda name: name == 'CMakeLists.txt' or name.endswith('.cmake.in'), '#'),
     (lambda name: name == 'Dockerfile' or name.startswith('Dockerfile.'), '#'),
     (lambda name: name == 'Doxyfile', '#'),
 ]

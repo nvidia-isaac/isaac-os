@@ -12,23 +12,6 @@ if(NOT TARGET nvidia_wbc_agile_velocity_unitree_g1)
   )
 endif()
 
-add_library(gr00t_wbc_green_context SHARED green_context.cc)
-add_library(
-  isaac::applications::gr00t_n1_7_wbc_g1::green_context
-  ALIAS gr00t_wbc_green_context
-)
-target_include_directories(gr00t_wbc_green_context PUBLIC ${PROJECT_SOURCE_DIR})
-target_link_libraries(gr00t_wbc_green_context PRIVATE holoscan::config holoscan::core)
-
-add_library(gr00t_wbc_shutdown_signals SHARED shutdown_signals.cc)
-add_library(
-  isaac::applications::gr00t_n1_7_wbc_g1::shutdown_signals
-  ALIAS gr00t_wbc_shutdown_signals
-)
-find_package(Threads REQUIRED)
-target_include_directories(gr00t_wbc_shutdown_signals PUBLIC ${PROJECT_SOURCE_DIR})
-target_link_libraries(gr00t_wbc_shutdown_signals PRIVATE Threads::Threads holoscan::core)
-
 add_subdirectory(mock)
 add_subdirectory(real)
 add_subdirectory(sim)

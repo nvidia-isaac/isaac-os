@@ -21,7 +21,7 @@
 #include <holoscan/core/errors.hpp>
 #include <holoscan/params/config.hpp>
 
-#include "applications/gr00t_n1_7_wbc_g1/green_context.h"
+#include "common/green_context/green_context.h"
 #include "operators/agile_wbc/history_term_config_codec.h"
 #include "operators/g1_low_level/g1_params.h"
 #include "operators/gr00t_action_handler/gr00t_action_handler_op.h"

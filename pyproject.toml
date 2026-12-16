@@ -7,7 +7,7 @@ version = "0.0.0"
 requires-python = ">=3.11"
 dependencies = [
     # Wheel pin (holoscan-cli==X.Y.Z) or git pin (holoscan-cli @ git+...@<sha>); see [tool.uv].
-    "holoscan-cli==5.0.0",
+    "holoscan-cli==5.1.0",
 ]
 
 [tool.uv]
@@ -287,6 +287,7 @@ ignore-words-list = [
     "segway",
     "stdio",
     "thirdparty",
+    "toke",  # Copyright holder name in the libxdp license.
     "uint",
     "warmup",
     "ws",

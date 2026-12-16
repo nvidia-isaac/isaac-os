@@ -15,7 +15,7 @@ target_include_directories(so101_op
 target_link_libraries(so101_op
   PUBLIC
     holoscan::core
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
     isaac::common::so101_cpu_messages
     isaac::common::so101_driver
 )

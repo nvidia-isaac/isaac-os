@@ -9,11 +9,11 @@
 
 #include <holoscan/core/graph.hpp>
 #include <holoscan/logger/logger.hpp>
+#include <holoscan/robotics/recording/mcap_logger/mcap_logger.h>
+#include <holoscan/robotics/schemas/image_schema/image_schema.h>
 #include <holoscan/time/realtime_clock.hpp>
 
 #include "circular_motion_op.h"
-#include "common/image_schema/image_schema.h"
-#include "common/mcap_logger/mcap_logger.h"
 #include "image_counter_op.h"
 #include "joint_state_wave_op.h"
 #include "static_camera_info_op.h"

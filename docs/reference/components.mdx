@@ -34,7 +34,7 @@ See [Integrate in your project](/isaac-os/how-to/integrate-in-your-project) to p
 | Visual localization          | [cuVSLAM](../../operators/cuvslam)                                                                                                                                                                                                                                                             |
 | Policy inference             | [GR00T N1.7](../../operators/gr00t_n1_7), [SO-101 reach](../../operators/so101_reach)                                                                                                                                                              |
 | Motion control               | [Agile WBC](../../operators/agile_wbc), [sinus motion](../../operators/sinus_motion), [motion planner](../../operators/simple_motion_planner)                                                          |
-| Action processing            | [GR00T action handler](../../operators/gr00t_action_handler), [sequential action handler](../../operators/sequential_action_handler), [joint command combiner](../../operators/joint_command_combiner) |
+| Action processing            | [GR00T action handler](../../operators/gr00t_action_handler), [sequential action handler](../../operators/sequential_action_handler), [joint layout](../../operators/joint_layout) |
 | Robot I/O                    | [SO-101](../../operators/so101), [G1 low-level I/O](../../operators/g1_low_level)                                                                                                                                                                  |
 | Simulation transport         | [UCX operators](../../operators/ucxx_ops), [Unitree simulator subgraph](../../operators/unitree_sim_ucx)                                                                                                                                           |
 | Startup and input            | [Startup motion](../../operators/start_up), [teleoperation](../../operators/teleop)                                                                                                                                                                |
@@ -46,21 +46,23 @@ See [Integrate in your project](/isaac-os/how-to/integrate-in-your-project) to p
 
 | Use                   | Components                                                                                                                                                                                                       |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ROS 2 transport       | [ROS 2 bridge](../../common/ros2_bridge)                                                                                                                             |
-| Recording and replay  | [MCAP logger](../../common/mcap_logger), [MCAP replayer](../../common/mcap_replayer)                                     |
-| Coordinate transforms | [Pose tree](../../common/pose_tree)                                                                                                                                  |
+| ROS 2 transport       | [ROS 2 bridge](../../modules/robotics/src/ros2)                                                                                                                             |
+| Recording and replay  | [MCAP logger](../../modules/robotics/src/recording/mcap_logger), [MCAP replayer](../../modules/robotics/src/recording/mcap_replayer)                                     |
+| Coordinate transforms | [Pose tree](../../modules/robotics/docs/pose_tree.md)                                                                                                                                  |
 | Inference             | [TensorRT engine](../../common/tensorrt_engine)                                                                                                                      |
-| Video                 | [Encoder](../../common/nv_video_encoder), [decoder](../../common/nv_video_decoder); requires `ISAAC_ENABLE_NV_VIDEO_SDK` |
+| Video                 | [Encoder](../../modules/robotics/src/recording/nv_video_encoder), [decoder](../../modules/robotics/src/recording/nv_video_decoder); requires `ISAAC_ENABLE_NV_VIDEO_SDK` |
 | Robot driver          | [SO-101 serial driver](../../common/so101_driver)                                                                                                                    |
 | Benchmark workloads   | [Robot control benchmark](../../common/robot_control_benchmark); source compiled by each runtime, not a library target                                               |
 
 
 ### Messages
 
+For serialized-byte bounds and codec errors, see the
+[Robotics schema size limits](../../modules/robotics/docs/reference/schema_size_limits.md).
 
 | Data                                    | Source                                                                                                                                                                                                                                                                                         |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Math, geometry and camera calibration   | [Math](../../common/math_cpu_messages), [geometry](../../common/geometry_cpu_messages), [camera information](../../common/camera_info_cpu_messages)        |
-| Joint state, commands and action chunks | [Joint messages](../../common/joint_cpu_messages), [command chunks](../../common/joint_command_chunk_cpu), [SO-101 state](../../common/so101_cpu_messages) |
-| Images                                  | [Image schema](../../common/image_schema)                                                                                                                                                                                                          |
-| UCX wire format                         | [FlatBuffers schemas](../../messages)                                                                                                                                                                                                              |
+| Math, geometry and camera calibration   | [Math](../../modules/robotics/schemas/math), [geometry](../../modules/robotics/schemas/geometry), [camera information](../../modules/robotics/schemas/camera_info)        |
+| Joint state, commands and action chunks | [Joint messages](../../modules/robotics/schemas/joint), [command chunks](../../common/joint_command_chunk_cpu), [SO-101 state](../../common/so101_cpu_messages) |
+| Images                                  | [Image schema](../../modules/robotics/include/holoscan/robotics/schemas/image.hpp)                                                                                                                                                                                                          |
+| UCX wire format                         | [FlatBuffers schemas](../../modules/robotics/schemas/wire)                                                                                                                                                                                                              |

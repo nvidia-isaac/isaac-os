@@ -16,7 +16,7 @@ target_link_libraries(teleop_twist_command_op
   PUBLIC
     holoscan::config
     holoscan::core
-    isaac::common::geometry_cpu_messages
+    holoscan::robotics::schemas::geometry
   PRIVATE
     libevdev::libevdev
 )

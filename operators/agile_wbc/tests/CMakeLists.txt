@@ -11,13 +11,14 @@ include(isaac_deps/gtest)
 set(_ctest_skip_return_code 77)
 target_compile_definitions(test_agile_wbc PRIVATE
   ISAAC_CTEST_SKIP_RETURN_CODE=${_ctest_skip_return_code}
+  "ISAAC_WBC_QUAT_TEST_MODEL=\"${CMAKE_CURRENT_SOURCE_DIR}/testdata/agile_wbc_quat_stub.onnx\""
   "ISAAC_WBC_TEST_MODEL=\"${CMAKE_CURRENT_SOURCE_DIR}/testdata/agile_wbc_stub.onnx\""
 )
 target_include_directories(test_agile_wbc PRIVATE ${PROJECT_SOURCE_DIR})
 target_link_libraries(test_agile_wbc
   PRIVATE
     GTest::gtest
-    isaac::common::joint_cpu_messages
+    holoscan::robotics::schemas::joint
     isaac::operators::agile_wbc
 )
 

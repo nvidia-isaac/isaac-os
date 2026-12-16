@@ -8,11 +8,11 @@ target_include_directories(mcap_logger_reference PRIVATE ${PROJECT_SOURCE_DIR})
 target_link_libraries(mcap_logger_reference
   PRIVATE
     holoscan::core
-    isaac::common::camera_info_cpu_messages
-    isaac::common::geometry_cpu_messages
-    isaac::common::image_schema
-    isaac::common::joint_cpu_messages
-    isaac::common::mcap_logger
+    holoscan::robotics::mcap_logger
+    holoscan::robotics::schemas::camera_info
+    holoscan::robotics::schemas::geometry
+    holoscan::robotics::schemas::image
+    holoscan::robotics::schemas::joint
 )
 
 if(ISAAC_BUILD_TESTS)
